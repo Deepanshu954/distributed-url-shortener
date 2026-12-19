@@ -54,10 +54,10 @@ scripts/load-tests/results/
 scripts/load-tests/codes.csv
 
 # Documentation & Internal Specifications (Keep local, exclude from remote Git)
-docs/
-plan/
-deploy/
-db/
+/docs/
+/plan/
+/deploy/
+/db/
 PROGRESS.md
 HANDOFF*.md
 FRONTEND_PROMPT.md
