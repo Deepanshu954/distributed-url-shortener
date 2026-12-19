@@ -49,7 +49,7 @@ public class UrlService {
     static final int NON_HOLDER_RETRIES = 3;
     static final long DEFAULT_RETRY_DELAY_MS = 50;
 
-    public static final int DEFAULT_CODE_LENGTH = 5;
+    public static final int DEFAULT_CODE_LENGTH = 7;
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(UrlService.class);
 
     private final SnowflakeIdGenerator idGenerator;
@@ -74,7 +74,7 @@ public class UrlService {
                       ObjectProvider<UrlCache> urlCacheProvider,
                       ObjectProvider<ShardProperties> shardPropertiesProvider,
                       @Value("${app.base-url:http://localhost:8080}") String baseUrl,
-                      @Value("${app.shortener.code-length:5}") int codeLength) {
+                      @Value("${app.shortener.code-length:7}") int codeLength) {
         this.idGenerator = idGenerator;
         this.validator = validator;
         this.urlRepository = urlRepository;

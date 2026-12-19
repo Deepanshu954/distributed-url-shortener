@@ -1,6 +1,7 @@
 package io.portfolio.urlshortener.ratelimit;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 import java.util.Map;
@@ -18,14 +19,25 @@ import java.util.Optional;
  *
  * <p>{@code failOpen} is per limiter: writes/auth fail-CLOSED (abuse surface),
  * redirects fail-OPEN (availability of the core product wins) — ADR-005.
+ *
+ * <p>{@code localFallback=true} replaces that failure policy with a
+ * per-instance in-memory token bucket ({@link LocalTokenBucketRateLimiter}),
+ * for single-node deployments that run without Redis.
  */
 @ConfigurationProperties(prefix = "ratelimit")
 public record RateLimitProperties(
         @DefaultValue("true") boolean enabled,
-        Map<String, LimiterConfig> limiters) {
+        Map<String, LimiterConfig> limiters,
+        @DefaultValue("false") boolean localFallback) {
 
+    @ConstructorBinding
     public RateLimitProperties {
         limiters = limiters == null ? Map.of() : Map.copyOf(limiters);
+    }
+
+    /** Without the local fallback: Redis failures follow each limiter's fail-open/closed policy. */
+    public RateLimitProperties(boolean enabled, Map<String, LimiterConfig> limiters) {
+        this(enabled, limiters, false);
     }
 
     /** {@code null}-safe lookup — returns empty for unknown limiter names. */

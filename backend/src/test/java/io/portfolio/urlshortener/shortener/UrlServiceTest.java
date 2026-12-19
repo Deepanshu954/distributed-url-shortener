@@ -96,14 +96,14 @@ class UrlServiceTest {
 
         assertThat(result.replayed()).isFalse();
         assertThat(result.url().longUrl()).isEqualTo(LONG_URL);
-        assertThat(result.url().shortCode()).hasSize(5).matches("[0-9a-zA-Z]{5}");
+        assertThat(result.url().shortCode()).hasSize(UrlService.DEFAULT_CODE_LENGTH).matches("[0-9a-zA-Z]{" + UrlService.DEFAULT_CODE_LENGTH + "}");
         assertThat(result.url().shortUrl()).isEqualTo(BASE_URL + "/" + result.url().shortCode());
         assertThat(result.url().expiresAt()).isNull();
         assertThat(result.url().manageToken()).isNotBlank();
 
         ArgumentCaptor<Url> saved = ArgumentCaptor.forClass(Url.class);
         verify(urlRepository).save(saved.capture());
-        assertThat(Base62.encode(saved.getValue().getId(), 5)).isEqualTo(result.url().shortCode());
+        assertThat(Base62.encode(saved.getValue().getId(), UrlService.DEFAULT_CODE_LENGTH)).isEqualTo(result.url().shortCode());
         assertThat(saved.getValue().isCustomAlias()).isFalse();
 
         ArgumentCaptor<LinkEvent> event = ArgumentCaptor.forClass(LinkEvent.class);

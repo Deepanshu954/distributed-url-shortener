@@ -8,7 +8,7 @@
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3.5-brightgreen?logo=springboot)](https://spring.io/projects/spring-boot)
 [![React](https://img.shields.io/badge/React-18.3-blue?logo=react)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6-blue?logo=typescript)](https://www.typescriptlang.org/)
-[![Tests](https://img.shields.io/badge/Tests-243%20Backend%20%2B%20Vitest%20Passed-emerald)](https://github.com/Deepanshu954/distributed-url-shortener)
+[![Tests](https://img.shields.io/badge/Tests-239%20Backend%20%2B%206%20Vitest%20Passed-emerald)](https://github.com/Deepanshu954/distributed-url-shortener)
 
 **TinyScale** is an enterprise-grade, distributed URL shortening and real-time link analytics platform designed for extreme read throughput, high availability, and horizontal scalability. Built with a distributed systems architecture featuring **Twitter Snowflake 64-bit ID generation**, **Base62 compact encoding**, **Murmur3 Consistent Hashing with virtual nodes**, **Anti-Stampede Cache-Aside with Redis mutex locks**, and an **asynchronous click telemetry pipeline**.
 
@@ -21,14 +21,14 @@ Zero friction: Runs **100% natively without Docker** for local development, depl
 1. **Snowflake Distributed ID Generation**
    - 64-bit time-ordered unique IDs (`41 bits timestamp | 10 bits machine/node ID | 12 bits sequence`).
    - Generates up to **4,096 unique IDs per millisecond per node** (~4.19M IDs/sec) with zero database coordination or roundtrips.
-   - Encoded into compact 5-character Base62 alphanumeric short codes (`[0-9a-zA-Z]`) with dynamic length configurability.
+   - Short codes: the ID is bit-mixed (SplitMix64) and reduced to a compact 7-character Base62 code (`[0-9a-zA-Z]`, 62^7 ≈ 3.5 trillion codes, length configurable via `CODE_LENGTH`). Because this reduction is not one-to-one, uniqueness is enforced by the database's unique constraint with automatic retry on collision.
 
 2. **Murmur3 Consistent Hash Ring with 150 Virtual Nodes**
    - Uniform key distribution across independent database shards with minimum data movement during rebalancing ($K/N$ rehash ratio).
    - Dynamically routes read/write traffic across sharded PostgreSQL databases or standalone instances.
 
 3. **Stampede-Proof Cache-Aside Pattern**
-   - Dual-tier caching (In-memory Caffeine L1 + Redis L2).
+   - Redis cache-aside for hot redirects.
    - Prevents cache stampedes (dogpiling) using atomic `SETNX` distributed mutex locking.
    - Mitigates mass cache expirations with randomised TTL jitter ($\pm 10\%$).
 
@@ -37,7 +37,7 @@ Zero friction: Runs **100% natively without Docker** for local development, depl
    - Kafka event streaming with automatic fallback to bounded internal thread pools during network partition or zero-cost native mode.
 
 5. **Token Bucket Distributed Rate Limiter**
-   - Pure IP-based rate limiting implemented in atomic Redis Lua scripts with an in-memory sliding window fallback.
+   - Pure IP-based rate limiting implemented in atomic Redis Lua scripts, with a circuit breaker and an optional per-instance in-memory token-bucket fallback (`RATELIMIT_LOCAL_FALLBACK=true`) for when Redis is unreachable.
 
 6. **Full-Featured Modern Web Dashboard**
    - Built with React 18, TypeScript, Tailwind CSS, Lucide Icons, and Recharts.
@@ -65,6 +65,24 @@ cd "distributed-url-shortener"
 - **OpenAPI 3.0 JSON**: [http://localhost:8080/v3/api-docs](http://localhost:8080/v3/api-docs)
 - **Health Check**: [http://localhost:8080/actuator/health](http://localhost:8080/actuator/health)
 - **Prometheus Metrics**: [http://localhost:8080/actuator/prometheus](http://localhost:8080/actuator/prometheus)
+
+---
+
+## 🌐 Production Deployment (full cluster, one VM)
+
+Runs the complete stack — nginx load balancer, 2 app nodes, 2 sharded Postgres primaries + replicas, analytics DB, Redis, Kafka, Prometheus, Grafana — on a single VM behind [Caddy](https://caddyserver.com) with automatic HTTPS. Only ports 80/443 are public.
+
+1. Create an Ubuntu VM with **4 GB RAM** (e.g. a DigitalOcean droplet) and point DNS `A` records for `yourdomain` and `grafana.yourdomain` at it.
+2. On the VM:
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/Deepanshu954/distributed-url-shortener/master/scripts/deploy/server-setup.sh \
+     | sudo DOMAIN=yourdomain GRAFANA_ADMIN_PASSWORD='choose-one' bash
+   ```
+   Re-run the same command to deploy updates. Config: [`docker/docker-compose.prod.yml`](docker/docker-compose.prod.yml), [`docker/caddy/Caddyfile`](docker/caddy/Caddyfile).
+
+**Single free-tier instance instead:** [`render.yaml`](render.yaml) deploys only the API to Render's free plan (no DB/Redis/Kafka; in-memory H2 with local rate limiting, so data resets when the instance sleeps).
+
+**Frontend on GitHub Pages:** set the repository variable `VITE_API_BASE_URL` to your API URL; the Pages workflow builds against it.
 
 ---
 
@@ -157,7 +175,7 @@ Both the backend and frontend have comprehensive test suites ensuring zero regre
 ### Backend Test Suite (JUnit 5 + Mockito + Testcontainers + SpringBootTest)
 ```bash
 mvn test
-# Results: 235 Tests Run, 0 Failures, 0 Errors, 0 Skipped (100% Passing)
+# Results: 239 Tests Run, 0 Failures, 0 Errors, 0 Skipped (100% Passing)
 ```
 
 ### Frontend Test Suite (Vitest + React Testing Library + MSW)
@@ -189,14 +207,14 @@ distributed-url-shortener/
 ├── backend/                               # Spring Boot 3 Java Backend
 │   ├── src/main/java/io/portfolio/urlshortener/
 │   │   ├── analytics/                     # Async click stream & aggregation
-│   │   ├── cache/                         # Stampede-proof Cache-Aside (Redis/Caffeine)
+│   │   ├── cache/                         # Stampede-proof Cache-Aside (Redis)
 │   │   ├── common/                        # SecurityConfig, CORS, GlobalExceptionHandler
 │   │   ├── events/                        # Kafka event publisher & threadpool fallbacks
 │   │   ├── ratelimit/                     # Token Bucket IP rate limiter
 │   │   ├── sharding/                      # Snowflake generator & Consistent Hash Ring
 │   │   └── shortener/                     # Link entity, service, and REST controllers
 │   ├── src/main/resources/
-│   │   ├── application.yml                # Native H2/Caffeine fallback configuration
+│   │   ├── application.yml                # Config; defaults to native H2 / no-Redis mode
 │   │   └── db/migration/                  # Flyway database schemas
 │   ├── Dockerfile                         # Multi-stage backend container definition
 │   └── pom.xml                            # Backend Maven POM

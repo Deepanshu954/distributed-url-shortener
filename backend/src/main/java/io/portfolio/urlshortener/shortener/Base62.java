@@ -61,7 +61,7 @@ public final class Base62 {
         }
 
         long mod = POWERS_OF_62[length];
-        long mixed = Math.abs(mix64(value)) % mod;
+        long mixed = Math.floorMod(mix64(value), mod); // floorMod: Math.abs(Long.MIN_VALUE) stays negative
 
         char[] chars = new char[length];
         for (int i = length - 1; i >= 0; i--) {

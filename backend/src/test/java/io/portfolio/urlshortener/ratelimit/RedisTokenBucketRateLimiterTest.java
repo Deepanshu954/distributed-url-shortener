@@ -158,4 +158,24 @@ class RedisTokenBucketRateLimiterTest {
     private double counter(String limiterName, String outcome) {
         return meters.counter("ratelimit.decisions", "limiter", limiterName, "outcome", outcome).count();
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void redisFailure_withLocalFallback_enforcesLimitInMemory() {
+        when(redis.execute(any(RedisScript.class), any(List.class), any(Object[].class)))
+                .thenThrow(new RedisConnectionFailureException("down"));
+        RateLimitProperties props = new RateLimitProperties(true, Map.of("write", new LimiterConfig(1, 60, false)), true);
+        RedisTokenBucketRateLimiter limiter = new RedisTokenBucketRateLimiter(redis, props, meters,
+                io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry.ofDefaults(), script, clock);
+
+        RateLimitResult first = limiter.check("rl:{ip:1}:write", "write");
+        RateLimitResult second = limiter.check("rl:{ip:1}:write", "write");
+
+        assertThat(first.allowed()).isTrue();
+        assertThat(first.storeUnavailable()).isFalse();
+        assertThat(second.allowed()).isFalse();
+        assertThat(second.storeUnavailable()).isFalse();
+        assertThat(counter("write", "local_fallback")).isEqualTo(2.0);
+        assertThat(counter("write", "fail_closed")).isZero();
+    }
 }

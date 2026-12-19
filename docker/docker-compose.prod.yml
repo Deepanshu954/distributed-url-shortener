@@ -1,0 +1,55 @@
+# Production override for a single public server (e.g. one cloud VM).
+#
+#   cd docker && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Differences from the local stack:
+#   - Only Caddy is published (80/443, automatic HTTPS). Databases, Redis,
+#     Kafka, Prometheus and the internal load balancer stay on the private network.
+#   - Grafana: anonymous users are read-only; admin password is required.
+#   - Short URLs use https://$DOMAIN.
+# Required in docker/.env: DOMAIN, GRAFANA_ADMIN_PASSWORD.
+
+x-app-prod-env: &app-prod-env
+  APP_BASE_URL: https://${DOMAIN:?set DOMAIN in docker/.env}
+
+services:
+  app1:
+    environment: *app-prod-env
+  app2:
+    environment: *app-prod-env
+
+  nginx: { ports: !reset [], restart: unless-stopped }
+  frontend: { ports: !reset [], restart: unless-stopped }
+  shard1-primary: { ports: !reset [], restart: unless-stopped }
+  shard1-replica: { ports: !reset [], restart: unless-stopped }
+  shard2-primary: { ports: !reset [], restart: unless-stopped }
+  shard2-replica: { ports: !reset [], restart: unless-stopped }
+  control-db: { ports: !reset [], restart: unless-stopped }
+  redis: { ports: !reset [], restart: unless-stopped }
+  kafka: { ports: !reset [], restart: unless-stopped }
+  prometheus: { ports: !reset [], restart: unless-stopped }
+
+  grafana:
+    ports: !reset []
+    restart: unless-stopped
+    environment:
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in docker/.env}
+      GF_SERVER_ROOT_URL: https://grafana.${DOMAIN}
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [frontend, grafana]
+    networks: [shortener-net]
+
+volumes:
+  caddy-data:
+  caddy-config:
