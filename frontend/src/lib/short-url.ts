@@ -25,7 +25,14 @@ export function getDirectShortUrl(code: string, shortUrlFromApi?: string): strin
       }
     }
 
-    // 2. If user is accessing from their laptop via localhost or 127.0.0.1,
+    // 2. Frontend hosted apart from the API (e.g. GitHub Pages + Render):
+    //    short links resolve on the API host, never on the static site.
+    const apiBase = import.meta.env.VITE_API_BASE_URL;
+    if (apiBase) {
+      return `${apiBase.replace(/\/+$/, '')}/${code}`;
+    }
+
+    // 3. If user is accessing from their laptop via localhost or 127.0.0.1,
     // check if a network IP or custom origin was configured
     // If frontend is on port 5173 or 3000, direct redirect gateway (Nginx) is port 80
     if (port === '5173' || port === '3000') {

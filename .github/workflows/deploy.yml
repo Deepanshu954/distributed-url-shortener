@@ -37,9 +37,9 @@ jobs:
 
       - name: Build frontend
         env:
-          # Repo Settings → Secrets and variables → Actions → Variables.
-          # Set to the live API (e.g. https://tinyscale.me) so the Pages copy talks to it.
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          # Defaults to the free Render API from render.yaml. Override with the repo
+          # variable VITE_API_BASE_URL (Settings → Secrets and variables → Actions → Variables).
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://tinyscale-api.onrender.com' }}
         run: |
           cd frontend
           npm run build

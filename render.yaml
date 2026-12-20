@@ -1,5 +1,6 @@
 # Render Blueprint — free-tier backend for the live demo.
-# Render dashboard → New → Blueprint → pick this repo. No credit card needed.
+# One click: https://render.com/deploy?repo=https://github.com/Deepanshu954/distributed-url-shortener
+# (or Render dashboard → New → Blueprint → pick this repo). No credit card needed.
 #
 # Runs the Spring Boot API in native mode (H2 + Caffeine + async thread-pool
 # analytics), so no external DB/Redis/Kafka accounts are required.
@@ -9,10 +10,9 @@ services:
     name: tinyscale-api
     runtime: docker
     plan: free
-    region: oregon
-    rootDir: backend
-    dockerfilePath: ./Dockerfile
-    dockerContext: .
+    region: singapore
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
     healthCheckPath: /actuator/health/liveness
     autoDeploy: true
     envVars:
