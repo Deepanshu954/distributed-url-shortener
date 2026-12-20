@@ -8,7 +8,7 @@
 | API docs | https://tinyscale-api.onrender.com/swagger-ui/index.html |
 | Health | https://tinyscale-api.onrender.com/actuator/health |
 
-- **Keep-alive:** a GitHub Action pings the API every 5 minutes so it doesn't sleep.
+- **Keep-alive:** a GitHub Action pings the API every minute, around the clock (each run lasts ~6 hours and the next one is always queued), so it doesn't sleep. If it ever does, the website shows "waking up" and retries instead of failing.
 - **SEO:** title, description, canonical, Open Graph/Twitter preview image, JSON-LD, `robots.txt`, `sitemap.xml` and a web manifest, all generated for the site URL.
 - **Free-tier limits:** one instance, links stored in memory (reset on restart/redeploy), and a cold start of about 2 minutes if it ever does sleep.
 

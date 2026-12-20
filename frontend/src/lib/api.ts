@@ -1,5 +1,6 @@
 import axios, { AxiosError } from 'axios';
 import { toast } from 'sonner';
+import { retryWhileWakingUp } from './wake-up';
 
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '',
@@ -7,6 +8,9 @@ export const api = axios.create({
     'Content-Type': 'application/json',
   },
 });
+
+// First, so the error handlers below only see failures that outlast a wake-up.
+retryWhileWakingUp(api);
 
 api.interceptors.response.use(
   (response) => response,
