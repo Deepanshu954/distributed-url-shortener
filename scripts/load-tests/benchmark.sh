@@ -32,7 +32,7 @@ fi
 echo -e "${GREEN}UP${NC}"
 
 # 1. Benchmark Write Throughput (Snowflake ID Generation)
-echo -e "\n${YELLOW}[1/3] Benchmarking Concurrent Writes (Snowflake + Base62)...${NC}"
+echo -e "\n${YELLOW}[1/3] Benchmarking Concurrent Writes (Snowflake + Base58)...${NC}"
 BENCH_START=$(python3 -c 'import time; print(time.time())')
 
 SHORT_CODES=()

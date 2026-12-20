@@ -6,7 +6,7 @@ import io.portfolio.urlshortener.contracts.ShardRouter;
 import io.portfolio.urlshortener.contracts.UrlCache;
 import io.portfolio.urlshortener.ratelimit.RedisTokenBucketRateLimiter;
 import io.portfolio.urlshortener.contracts.stubs.NoopCache;
-import io.portfolio.urlshortener.contracts.stubs.NoopPublisher;
+import io.portfolio.urlshortener.contracts.stubs.InProcessEventPublisher;
 import io.portfolio.urlshortener.contracts.stubs.SingleShardRouter;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,6 +53,6 @@ class IntegrationSanityTest {
         assertTrue(shardRouter instanceof io.portfolio.urlshortener.sharding.HashRingShardRouter, "Sharding on -> HashRingShardRouter");
         assertFalse(urlCache instanceof NoopCache, "Redis cache should be primary");
         assertTrue(rateLimiter instanceof RedisTokenBucketRateLimiter, "Redis rate limiter should be primary");
-        assertTrue(eventPublisher instanceof NoopPublisher, "Kafka off -> stub");
+        assertTrue(eventPublisher instanceof InProcessEventPublisher, "Kafka off -> stub");
     }
 }

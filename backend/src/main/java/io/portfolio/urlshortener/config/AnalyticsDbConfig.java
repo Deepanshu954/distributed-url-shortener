@@ -16,6 +16,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 import javax.sql.DataSource;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Qualifier;
 
 @Configuration
 @EnableConfigurationProperties(AnalyticsDbProperties.class)
@@ -43,7 +44,7 @@ public class AnalyticsDbConfig {
     }
 
     @Bean
-    public Flyway analyticsFlyway(@org.springframework.beans.factory.annotation.Qualifier("analyticsDataSource") DataSource analyticsDataSource) {
+    public Flyway analyticsFlyway(@Qualifier("analyticsDataSource") DataSource analyticsDataSource) {
         Flyway flyway = Flyway.configure()
                 .dataSource(analyticsDataSource)
                 .locations(MIGRATION_LOCATION)
@@ -56,8 +57,8 @@ public class AnalyticsDbConfig {
 
     @Bean
     public LocalContainerEntityManagerFactoryBean analyticsEntityManagerFactory(
-            @org.springframework.beans.factory.annotation.Qualifier("analyticsDataSource") DataSource analyticsDataSource,
-            @org.springframework.beans.factory.annotation.Qualifier("analyticsFlyway") Flyway analyticsFlyway) {
+            @Qualifier("analyticsDataSource") DataSource analyticsDataSource,
+            @Qualifier("analyticsFlyway") Flyway analyticsFlyway) {
         LocalContainerEntityManagerFactoryBean emf = new LocalContainerEntityManagerFactoryBean();
         emf.setDataSource(analyticsDataSource);
         emf.setPackagesToScan("io.portfolio.urlshortener.analytics");
@@ -76,7 +77,7 @@ public class AnalyticsDbConfig {
 
     @Bean(name = {"analyticsTransactionManager", "controlTransactionManager"})
     public PlatformTransactionManager analyticsTransactionManager(
-            @org.springframework.beans.factory.annotation.Qualifier("analyticsEntityManagerFactory") EntityManagerFactory analyticsEntityManagerFactory) {
+            @Qualifier("analyticsEntityManagerFactory") EntityManagerFactory analyticsEntityManagerFactory) {
         return new JpaTransactionManager(analyticsEntityManagerFactory);
     }
 }

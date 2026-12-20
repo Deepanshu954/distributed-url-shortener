@@ -92,12 +92,12 @@ class UrlServiceTest {
     }
 
     @Test
-    void createsUrlWithBase62CodeAndPublishesCreatedEvent() {
+    void createsUrlWithBase58CodeAndPublishesCreatedEvent() {
         var result = service.create(request(LONG_URL), null, REQUEST_ID, null);
 
         assertThat(result.replayed()).isFalse();
         assertThat(result.url().longUrl()).isEqualTo(LONG_URL);
-        assertThat(result.url().shortCode()).hasSize(UrlService.DEFAULT_CODE_LENGTH).matches("[0-9a-zA-Z]{" + UrlService.DEFAULT_CODE_LENGTH + "}");
+        assertThat(result.url().shortCode()).hasSize(UrlService.DEFAULT_CODE_LENGTH).matches("[1-9A-HJ-NP-Za-km-z]{" + UrlService.DEFAULT_CODE_LENGTH + "}");
         assertThat(result.url().shortUrl()).isEqualTo(BASE_URL + "/" + result.url().shortCode());
         assertThat(result.url().expiresAt()).isNull();
         assertThat(result.url().manageToken()).isNotBlank();
@@ -448,16 +448,9 @@ class UrlServiceTest {
         return page.getContent().stream().map(io.portfolio.urlshortener.shortener.dto.UrlMetadataResponse::shortCode).toList();
     }
 
-    @SuppressWarnings("unchecked")
     private UrlService serviceWithShards(String... names) {
-        var props = new io.portfolio.urlshortener.sharding.ShardProperties(true, 150,
-                java.util.Arrays.stream(names).map(n -> new io.portfolio.urlshortener.sharding.ShardProperties.Shard(n, null, null)).toList());
-        org.springframework.beans.factory.ObjectProvider<io.portfolio.urlshortener.sharding.ShardProperties> shardProvider =
-                org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class);
-        when(shardProvider.getIfAvailable()).thenReturn(props);
-        org.springframework.beans.factory.ObjectProvider<UrlCache> cacheProvider =
-                org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class);
-        return new UrlService(new SnowflakeIdGenerator(1), new UrlValidator(), urlRepository, idempotencyKeys,
-                router, publisher, cacheProvider, shardProvider, BASE_URL, 7);
+        when(router.shards()).thenReturn(List.of(names));
+        return service;
     }
+
 }

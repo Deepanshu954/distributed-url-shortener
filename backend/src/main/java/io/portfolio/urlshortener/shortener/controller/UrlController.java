@@ -19,8 +19,6 @@ import java.util.UUID;
 @RestController
 public class UrlController {
 
-    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(UrlController.class);
-
     private final UrlService urlService;
 
     public UrlController(UrlService urlService) {

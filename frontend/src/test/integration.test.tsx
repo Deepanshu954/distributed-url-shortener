@@ -117,5 +117,20 @@ describe('Frontend Integration Tests', () => {
 
     expect(screen.getAllByText(/my-brand/i).length).toBeGreaterThan(0);
   });
+
+  it('Landing page rejects a reserved alias before calling the API', async () => {
+    renderWithProviders(<App />, { route: '/' });
+    const user = userEvent.setup();
+
+    await user.type(screen.getByPlaceholderText(/Paste your long link here/i), 'https://example.com/x');
+    await user.click(screen.getByRole('button', { name: /Custom alias & expiration options/i }));
+    await user.type(screen.getByPlaceholderText(/my-project-v2/i), 'Admin');
+    await user.click(screen.getByRole('button', { name: /^Shorten/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/This alias is reserved/i)).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/Link Shortened Successfully!/i)).not.toBeInTheDocument();
+  });
 });
 

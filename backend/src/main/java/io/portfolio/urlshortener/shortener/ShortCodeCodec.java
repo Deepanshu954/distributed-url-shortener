@@ -1,7 +1,7 @@
 package io.portfolio.urlshortener.shortener;
 
 /**
- * Turns a 40-bit {@link SnowflakeIdGenerator} ID into a fixed-length Base62
+ * Turns a 40-bit {@link SnowflakeIdGenerator} ID into a fixed-length Base58
  * short code, and back.
  *
  * <p>The ID is first passed through a keyed 4-round Feistel permutation over
@@ -11,11 +11,11 @@ package io.portfolio.urlshortener.shortener;
  *   <li>consecutive IDs give unrelated-looking codes, so links can't be enumerated
  *       by incrementing a code (obfuscation only — the key is not a secret).</li>
  * </ul>
- * 2^40 ≈ 1.1 trillion &lt; 62^7 ≈ 3.5 trillion, so 7 characters always suffice.
+ * 2^40 ≈ 1.10 trillion &lt; 58^7 ≈ 2.21 trillion, so 7 characters always suffice.
  */
 public final class ShortCodeCodec {
 
-    /** Fewest Base62 characters that hold every {@value SnowflakeIdGenerator#ID_BITS}-bit value. */
+    /** Fewest Base58 characters that hold every {@value SnowflakeIdGenerator#ID_BITS}-bit value. */
     public static final int MIN_LENGTH = 7;
 
     private static final int HALF_BITS = SnowflakeIdGenerator.ID_BITS / 2; // 20
@@ -41,12 +41,12 @@ public final class ShortCodeCodec {
         if ((id & ~ID_MASK) != 0) {
             throw new IllegalArgumentException("id must fit in " + SnowflakeIdGenerator.ID_BITS + " bits: " + id);
         }
-        return Base62.encode(permute(id), length);
+        return Base58.encode(permute(id), length);
     }
 
     /** Inverse of {@link #encode}: recovers the ID from a generated code. */
     public long decode(String code) {
-        return unpermute(Base62.decode(code));
+        return unpermute(Base58.decode(code));
     }
 
     static long permute(long value) {

@@ -3,6 +3,7 @@ package io.portfolio.urlshortener.contracts.stubs;
 import io.portfolio.urlshortener.contracts.ShardRouter;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.function.Supplier;
 
 /**
@@ -26,6 +27,16 @@ public class SingleShardRouter implements ShardRouter {
     @Override
     public <T> T executeReadOnShard(String shard, Supplier<T> operation) {
         return operation.get();
+    }
+
+    @Override
+    public <T> T executeWriteOnShard(String shard, Supplier<T> operation) {
+        return operation.get();
+    }
+
+    @Override
+    public List<String> shards() {
+        return List.of("shard1");
     }
 
     @Override

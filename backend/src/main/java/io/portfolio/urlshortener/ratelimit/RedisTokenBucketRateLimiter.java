@@ -19,6 +19,7 @@ import java.util.List;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * Real {@link RateLimiter} (ADR-005). Executes the atomic token-bucket Lua
@@ -58,7 +59,7 @@ public class RedisTokenBucketRateLimiter implements RateLimiter {
     private final CircuitBreaker circuitBreaker;
     private final RateLimiter localFallback;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public RedisTokenBucketRateLimiter(StringRedisTemplate redis,
                                       RateLimitProperties properties,
                                       MeterRegistry meterRegistry,

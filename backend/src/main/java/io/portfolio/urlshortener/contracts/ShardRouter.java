@@ -1,5 +1,6 @@
 package io.portfolio.urlshortener.contracts;
 
+import java.util.List;
 import java.util.function.Supplier;
 
 /**
@@ -28,6 +29,13 @@ public interface ShardRouter {
     String shardFor(String key);
 
     /**
+     * Names of the shards this router actually routes to: the targets for
+     * scatter-gather reads and maintenance. Use this rather than configuration,
+     * which may list shards while sharding is switched off.
+     */
+    List<String> shards();
+
+    /**
      * Runs a read on the shard with this name (replica first, same fallback as
      * {@link #executeRead}), for scatter-gather queries that must visit every
      * shard. Unlike {@code executeRead}, the argument is a shard name, not a
@@ -36,4 +44,13 @@ public interface ShardRouter {
      * @throws IllegalArgumentException if no shard has this name
      */
     <T> T executeReadOnShard(String shard, Supplier<T> operation);
+
+    /**
+     * Runs a write on the primary of the shard with this name, for maintenance
+     * work that must touch every shard (e.g. purging expired rows). The argument
+     * is a shard name, not a routing key.
+     *
+     * @throws IllegalArgumentException if no shard has this name
+     */
+    <T> T executeWriteOnShard(String shard, Supplier<T> operation);
 }
