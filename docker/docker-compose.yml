@@ -186,6 +186,7 @@ services:
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
     depends_on: [prometheus]
+    networks: [shortener-net]
   frontend:
     build:
       context: ../frontend

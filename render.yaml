@@ -1,0 +1,37 @@
+# Render Blueprint — free-tier backend for the live demo.
+# Render dashboard → New → Blueprint → pick this repo. No credit card needed.
+#
+# Runs the Spring Boot API in native mode (H2 + Caffeine + async thread-pool
+# analytics), so no external DB/Redis/Kafka accounts are required.
+# Note: H2 is in-memory, so links reset when the free instance sleeps/restarts.
+services:
+  - type: web
+    name: tinyscale-api
+    runtime: docker
+    plan: free
+    region: oregon
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /actuator/health/liveness
+    autoDeploy: true
+    envVars:
+      - key: JAVA_OPTS
+        # Free instances have 512 MB RAM: smaller heap than the Dockerfile default.
+        value: -XX:+UseSerialGC -Xss512k -Xmx300m -XX:MaxMetaspaceSize=150m
+      - key: PORT
+        value: "8080"
+      - key: APP_BASE_URL
+        # Must match the public URL Render assigns (shown on the service page).
+        value: https://tinyscale-api.onrender.com
+      - key: NODE_ID
+        value: "1"
+      - key: SHARDING_ENABLED
+        value: "false"
+      - key: KAFKA_ENABLED
+        value: "false"
+      - key: RATELIMIT_ENABLED
+        value: "true"
+      - key: RATELIMIT_LOCAL_FALLBACK
+        # No Redis on this plan: enforce limits in memory instead of returning 503.
+        value: "true"

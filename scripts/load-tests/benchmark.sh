@@ -40,11 +40,22 @@ for i in {1..20}; do
   RES=$(curl -s -X POST "$BASE_URL/api/links" \
     -H "Content-Type: application/json" \
     -d "{\"longUrl\": \"https://github.com/torvalds/linux/commit/$i\"}")
-  CODE=$(echo "$RES" | grep -o '"shortCode":"[^"]*' | cut -d'"' -f4)
+  # `|| true`: a non-201 body (e.g. 429) has no shortCode, and grep's exit 1 must not kill the script.
+  CODE=$(echo "$RES" | grep -o '"shortCode":"[^"]*' | cut -d'"' -f4 || true)
   if [ -n "$CODE" ]; then
     SHORT_CODES+=("$CODE")
+  else
+    FAILED_WRITES=$((${FAILED_WRITES:-0} + 1))
   fi
 done
+
+if [ "${FAILED_WRITES:-0}" -gt 0 ]; then
+  echo -e "${YELLOW}! ${FAILED_WRITES} write(s) rejected (rate limiter active? run with RATELIMIT_ENABLED=false for benchmarks)${NC}"
+fi
+if [ ${#SHORT_CODES[@]} -eq 0 ]; then
+  echo -e "${RED}No links created — aborting benchmark.${NC}"
+  exit 1
+fi
 
 BENCH_END=$(python3 -c 'import time; print(time.time())')
 WRITE_TIME=$(python3 -c "print(round($BENCH_END - $BENCH_START, 3))")
@@ -60,50 +71,61 @@ READ_START=$(python3 -c 'import time; print(time.time())')
 
 # Run concurrent curl requests using background jobs
 python3 - <<EOF
-import urllib.request
-import time
 import concurrent.futures
+import os
+import ssl
+import time
+import urllib.error
+import urllib.request
 
 url = "$BASE_URL/$TARGET_CODE"
 total = $TOTAL_READS
 concurrency = $CONCURRENCY
 
-latencies = []
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Measure the shortener's own 302, not the destination site's response time."""
+    def redirect_request(self, *args, **kwargs):
+        return None
 
-def fetch(i):
+ctx = ssl.create_default_context(cafile=os.environ.get("CURL_CA_BUNDLE"))
+opener = urllib.request.build_opener(NoRedirect, urllib.request.HTTPSHandler(context=ctx))
+
+def fetch(_):
     start = time.time()
     try:
-        req = urllib.request.Request(url, headers={'User-Agent': 'Benchmark/1.0'})
-        # urllib follows redirects by default; we just check it succeeds
-        opener = urllib.request.build_opener(urllib.request.HTTPRedirectHandler)
-        with opener.open(req, timeout=5) as response:
-            pass
-        return (time.time() - start) * 1000
-    except Exception as e:
-        # HTTP 302 or successful redirect
-        return (time.time() - start) * 1000
+        opener.open(urllib.request.Request(url, headers={"User-Agent": "Benchmark/1.0"}), timeout=5)
+        status = 200
+    except urllib.error.HTTPError as e:
+        status = e.code  # 302 surfaces here because redirects are not followed
+    except Exception:
+        status = None    # connection/TLS/timeout failure
+    return status, (time.time() - start) * 1000
 
 with concurrent.futures.ThreadPoolExecutor(max_workers=concurrency) as executor:
     results = list(executor.map(fetch, range(total)))
 
-results.sort()
-p50 = results[int(len(results) * 0.50)]
-p95 = results[int(len(results) * 0.95)]
-p99 = results[int(len(results) * 0.99)]
-avg = sum(results) / len(results)
-
-print(f"RESULTS:p50={p50:.2f}ms:p95={p95:.2f}ms:p99={p99:.2f}ms:avg={avg:.2f}ms")
+ok = sorted(ms for status, ms in results if status == 302)
+limited = sum(1 for status, _ in results if status == 429)
+failed = total - len(ok) - limited
+print(f"  302 redirects: {len(ok)}  rate-limited (429): {limited}  failed: {failed}")
+if not ok:
+    raise SystemExit("No successful redirects — aborting.")
+pct = lambda q: ok[min(len(ok) - 1, int(len(ok) * q))]
+print(f"RESULTS:p50={pct(0.50):.2f}ms:p95={pct(0.95):.2f}ms:p99={pct(0.99):.2f}ms:avg={sum(ok)/len(ok):.2f}ms")
+with open("/tmp/tinyscale_bench_ok", "w") as f:
+    f.write(str(len(ok)))
 EOF
 
 # 3. Verify Telemetry & Asynchronous Aggregation
 echo -e "\n${YELLOW}[3/3] Verifying Asynchronous Click Analytics Aggregation...${NC}"
-sleep 1
+sleep 3
 STATS=$(curl -s "$BASE_URL/api/links/$TARGET_CODE/stats")
 CLICKS=$(echo "$STATS" | grep -o '"clickCount":[0-9]*' | cut -d':' -f2)
 
 echo -e "  Telemetry Payload: $STATS"
-echo -e "${GREEN}✓ Total Clicks Recorded: ${BOLD}$CLICKS${NC} (Dispatched: $TOTAL_READS)"
+OK_READS=$(cat /tmp/tinyscale_bench_ok 2>/dev/null || echo 0)
+echo -e "${GREEN}✓ Total Clicks Recorded: ${BOLD}${CLICKS:-0}${NC} (successful redirects: $OK_READS of $TOTAL_READS; aggregation is async and may lag)"
 
 echo -e "\n${GREEN}${BOLD}=================================================================="
-echo "    Benchmark Completed Successfully with 0% Drop Rate!          "
+echo "    Benchmark Completed                                           "
 echo "==================================================================${NC}"

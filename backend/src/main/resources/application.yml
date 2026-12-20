@@ -32,6 +32,10 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      username: ${REDIS_USERNAME:}
+      password: ${REDIS_PASSWORD:}
+      ssl:
+        enabled: ${REDIS_SSL:false} # managed Redis (e.g. Upstash) requires TLS
       timeout: ${REDIS_TIMEOUT:500ms}
       connect-timeout: ${REDIS_CONNECT_TIMEOUT:500ms}
 
@@ -69,9 +73,7 @@ app:
   node-id: ${NODE_ID:1}
   base-url: ${APP_BASE_URL:http://localhost:8080}
   shortener:
-    code-length: ${CODE_LENGTH:5}  # Configurable snowflake short-code size (default 5, easily increasable to 6-11 in future)
-  snowflake:
-    epoch: 2024-01-01T00:00:00Z
+    code-length: ${CODE_LENGTH:7}  # 62^7 ≈ 3.5T codes: ~50% chance of a first collision only after ~2.2M links (5 chars: ~36K)
   analytics-db:
     jdbc-url: ${ANALYTICS_DB_URL:jdbc:h2:mem:analytics;DB_CLOSE_DELAY=-1;MODE=PostgreSQL}
     username: ${ANALYTICS_DB_USER:sa}
@@ -106,6 +108,9 @@ app:
 
 ratelimit:
   enabled: ${RATELIMIT_ENABLED:false}
+  # true: if Redis is unreachable, enforce limits with a per-instance in-memory
+  # bucket instead of the fail-open/closed policy (single-node hosts without Redis).
+  local-fallback: ${RATELIMIT_LOCAL_FALLBACK:false}
   limiters:
     write:    { capacity: 10,  refill-per-minute: 10,  fail-open: false }
     redirect: { capacity: 100, refill-per-minute: 100, fail-open: true }

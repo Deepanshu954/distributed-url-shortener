@@ -20,7 +20,10 @@ class SnowflakeExtremeBenchmarkTest {
         final int threads = Math.max(8, Runtime.getRuntime().availableProcessors());
         final int idsPerThread = totalIds / threads;
 
-        SnowflakeIdGenerator generator = new SnowflakeIdGenerator(42);
+        // Simulated clock (+5 ms per read): at 256 IDs/second/node, 1M IDs would
+        // otherwise take ~65 minutes of real time. Measures minting + uniqueness.
+        java.util.concurrent.atomic.AtomicLong now = new java.util.concurrent.atomic.AtomicLong(SnowflakeIdGenerator.EPOCH_MILLIS);
+        SnowflakeIdGenerator generator = new SnowflakeIdGenerator(9, () -> now.addAndGet(5));
 
         // Pre-allocate to detect collisions efficiently without OOM:
         // A ConcurrentHashMap or Long open-addressing set for 1 million IDs
@@ -83,11 +86,11 @@ class SnowflakeExtremeBenchmarkTest {
         long id1 = driftGen.nextId();
         assertThat(id1).isPositive();
 
-        // Clock moves backward by 6ms (exceeding BACKWARD_TOLERANCE_MS=5ms)
-        offset.set(-6);
+        // Clock moves backward by 1.5 s (exceeding BACKWARD_TOLERANCE_MS = 1 s)
+        offset.set(-1_500);
 
         assertThatThrownBy(driftGen::nextId)
                 .isInstanceOf(ClockMovedBackwardsException.class)
-                .hasMessageContaining("clock moved backwards by 6ms");
+                .hasMessageContaining("clock moved backwards by 1500ms");
     }
 }

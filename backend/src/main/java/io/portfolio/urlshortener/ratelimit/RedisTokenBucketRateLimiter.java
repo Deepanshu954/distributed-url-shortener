@@ -37,7 +37,7 @@ import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
  * upstream), redirects fail-OPEN (availability wins).
  *
  * <p>Metric: {@code ratelimit.decisions} tagged
- * {@code limiter=<name>, outcome=allowed|denied|fail_open|fail_closed}
+ * {@code limiter=<name>, outcome=allowed|denied|fail_open|fail_closed|local_fallback}
  * (allowed labels only — NEVER the subject/key, which would blow up cardinality).
  */
 @Component
@@ -56,6 +56,7 @@ public class RedisTokenBucketRateLimiter implements RateLimiter {
     private final RedisScript<List> script;
     private final Clock clock;
     private final CircuitBreaker circuitBreaker;
+    private final RateLimiter localFallback;
 
     @org.springframework.beans.factory.annotation.Autowired
     public RedisTokenBucketRateLimiter(StringRedisTemplate redis,
@@ -73,6 +74,19 @@ public class RedisTokenBucketRateLimiter implements RateLimiter {
                                 CircuitBreakerRegistry circuitBreakerRegistry,
                                 RedisScript<List> script,
                                 Clock clock) {
+        this(redis, properties, meterRegistry, circuitBreakerRegistry, script, clock,
+                new LocalTokenBucketRateLimiter(properties, clock));
+    }
+
+    @SuppressWarnings("rawtypes")
+    RedisTokenBucketRateLimiter(StringRedisTemplate redis,
+                                RateLimitProperties properties,
+                                MeterRegistry meterRegistry,
+                                CircuitBreakerRegistry circuitBreakerRegistry,
+                                RedisScript<List> script,
+                                Clock clock,
+                                RateLimiter localFallback) {
+        this.localFallback = localFallback;
         this.redis = redis;
         this.properties = properties;
         this.meterRegistry = meterRegistry;
@@ -111,7 +125,7 @@ public class RedisTokenBucketRateLimiter implements RateLimiter {
             if (result == null || result.size() < 2) {
                 // Defensive: unexpected script response shape — treat as store unavailable.
                 log.warn("unexpected token_bucket script result for limiter '{}': {}", limiterName, result);
-                return applyFailurePolicy(limiterName, config);
+                return applyFailurePolicy(key, limiterName, config);
             }
 
             long allowed = toLong(result.get(0));
@@ -125,16 +139,27 @@ public class RedisTokenBucketRateLimiter implements RateLimiter {
             return RateLimitResult.denied(retryAfterMs);
         } catch (CallNotPermittedException e) {
             meterRegistry.counter("resilience.fallback.total", "breaker", "redis-ratelimit", "outcome", "fallback").increment();
-            return applyFailurePolicy(limiterName, config);
+            return applyFailurePolicy(key, limiterName, config);
         } catch (RuntimeException e) {
             meterRegistry.counter("resilience.fallback.total", "breaker", "redis-ratelimit", "outcome", "fallback").increment();
             log.warn("redis rate limiter '{}' degraded ({}): {}",
-                    limiterName, config.failOpen() ? "fail-open" : "fail-closed", e.toString());
-            return applyFailurePolicy(limiterName, config);
+                    limiterName, failureMode(config), e.toString());
+            return applyFailurePolicy(key, limiterName, config);
         }
     }
 
-    private RateLimitResult applyFailurePolicy(String limiterName, LimiterConfig config) {
+    private String failureMode(LimiterConfig config) {
+        if (properties.localFallback()) {
+            return "local-fallback";
+        }
+        return config.failOpen() ? "fail-open" : "fail-closed";
+    }
+
+    private RateLimitResult applyFailurePolicy(String key, String limiterName, LimiterConfig config) {
+        if (properties.localFallback()) {
+            count(limiterName, "local_fallback");
+            return localFallback.check(key, limiterName);
+        }
         if (config.failOpen()) {
             count(limiterName, "fail_open");
             return RateLimitResult.failOpen();

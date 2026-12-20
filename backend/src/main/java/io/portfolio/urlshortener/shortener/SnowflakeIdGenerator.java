@@ -1,102 +1,128 @@
 package io.portfolio.urlshortener.shortener;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.LongSupplier;
 
 /**
- * Snowflake ID generator per ADR-001: 1 sign bit + 41-bit millisecond timestamp
- * (epoch 2024-01-01T00:00:00Z) + 10-bit node id + 12-bit per-node sequence.
+ * Compact Snowflake-style ID generator: a 40-bit, time-ordered ID sized for a
+ * URL shortener rather than for Twitter-scale throughput.
  *
- * <p>Coordination-free uniqueness: node ids are disjoint (env {@code NODE_ID},
- * validated 0–1023) and the sequence is per-node. Thread-safe via a single
- * synchronized minting method. On sequence exhaustion within one millisecond
- * the generator spin-waits to the next millisecond. Backward clock drift up to
- * {@link #BACKWARD_TOLERANCE_MS} is waited out; larger drift throws
- * {@link ClockMovedBackwardsException} (mapped to 503 — refusing to mint beats
- * risking duplicate ids).
+ * <pre>
+ *  39                           12 11      8 7          0
+ * ┌────────────────────────────────┬─────────┬────────────┐
+ * │ 28-bit seconds since EPOCH     │ 4-bit   │ 8-bit      │
+ * │ (~8.5 years: 2026 → mid-2034)  │ node id │ sequence   │
+ * └────────────────────────────────┴─────────┴────────────┘
+ * </pre>
+ *
+ * <ul>
+ *   <li><b>Capacity:</b> 16 nodes × 256 IDs/second = 4,096 IDs/second cluster-wide.</li>
+ *   <li><b>Why 40 bits:</b> 2^40 &lt; 62^7, so every ID maps one-to-one onto a
+ *       7-character Base62 short code ({@link ShortCodeCodec}); the classic
+ *       64-bit layout would need 11 characters.</li>
+ *   <li><b>Uniqueness without coordination:</b> node ids are disjoint
+ *       ({@code NODE_ID}, validated 0–15) and the sequence is per node.</li>
+ *   <li><b>Sequence exhaustion:</b> the 257th ID in a second waits for the next second.</li>
+ *   <li><b>Clock drift:</b> backward drift up to {@link #BACKWARD_TOLERANCE_MS} is
+ *       waited out; larger drift throws {@link ClockMovedBackwardsException}
+ *       (mapped to 503 — refusing to mint beats risking duplicates).</li>
+ * </ul>
+ *
+ * To scale later, rebalance the three widths below (and the epoch); IDs stay
+ * unique as long as {@link #ID_BITS} does not exceed what the code length can hold.
  */
 @Component
 public class SnowflakeIdGenerator {
 
-    /** 2024-01-01T00:00:00Z — frozen in ADR-001 and application.yml. */
-    public static final long EPOCH_MILLIS = Instant.parse("2024-01-01T00:00:00Z").toEpochMilli();
+    /** 2026-01-01T00:00:00Z. IDs minted under the old 64-bit layout are all ≥ 2^40, so they cannot collide. */
+    public static final long EPOCH_MILLIS = Instant.parse("2026-01-01T00:00:00Z").toEpochMilli();
 
-    static final long MAX_NODE_ID = 1023;   // 10 bits
-    static final long MAX_SEQUENCE = 4095;  // 12 bits
-    static final long BACKWARD_TOLERANCE_MS = 5;
+    static final int TIMESTAMP_BITS = 28;
+    static final int NODE_BITS = 4;
+    static final int SEQUENCE_BITS = 8;
+    public static final int ID_BITS = TIMESTAMP_BITS + NODE_BITS + SEQUENCE_BITS; // 40
 
-    private static final int NODE_SHIFT = 12;
-    private static final int TIMESTAMP_SHIFT = 22;
+    static final long MAX_TIMESTAMP = (1L << TIMESTAMP_BITS) - 1;
+    static final long MAX_NODE_ID = (1L << NODE_BITS) - 1;    // 15
+    static final long MAX_SEQUENCE = (1L << SEQUENCE_BITS) - 1; // 255
+    static final long BACKWARD_TOLERANCE_MS = 1_000;
+
+    private static final int NODE_SHIFT = SEQUENCE_BITS;
+    private static final int TIMESTAMP_SHIFT = NODE_BITS + SEQUENCE_BITS;
+    private static final long MILLIS_PER_TICK = 1_000;
+    private static final long WAIT_STEP_NANOS = TimeUnit.MILLISECONDS.toNanos(1);
 
     private final long nodeId;
-    private final LongSupplier clock;
+    private final LongSupplier clockMillis;
 
-    private long lastTimestamp = -1L;
+    private long lastTick = -1L;
     private long sequence = 0L;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public SnowflakeIdGenerator(@Value("${app.node-id}") long nodeId) {
         this(nodeId, System::currentTimeMillis);
     }
 
-    SnowflakeIdGenerator(long nodeId, LongSupplier clock) {
+    SnowflakeIdGenerator(long nodeId, LongSupplier clockMillis) {
         if (nodeId < 0 || nodeId > MAX_NODE_ID) {
             throw new IllegalArgumentException(
                     "app.node-id must be in [0, " + MAX_NODE_ID + "] but was " + nodeId);
         }
         this.nodeId = nodeId;
-        this.clock = clock;
+        this.clockMillis = clockMillis;
     }
 
-    /** Mints the next id. Monotonic per node, unique across threads. */
+    /** Mints the next ID. Monotonic per node, unique across threads. */
     public synchronized long nextId() {
-        long now = clock.getAsLong();
+        long tick = currentTick();
 
-        if (now < lastTimestamp) {
-            long drift = lastTimestamp - now;
-            if (drift > BACKWARD_TOLERANCE_MS) {
-                throw new ClockMovedBackwardsException(drift);
+        if (tick < lastTick) {
+            long driftMs = startOfTickMillis(lastTick) - clockMillis.getAsLong();
+            if (driftMs > BACKWARD_TOLERANCE_MS) {
+                throw new ClockMovedBackwardsException(driftMs);
             }
-            now = waitUntil(lastTimestamp);
+            tick = waitForTick(lastTick);
         }
 
-        if (now == lastTimestamp) {
+        if (tick == lastTick) {
             sequence = (sequence + 1) & MAX_SEQUENCE;
             if (sequence == 0) {
-                // 4096 ids minted this millisecond — wait for the next one.
-                now = waitUntil(lastTimestamp + 1);
+                // All 256 IDs of this second are used — wait for the next second.
+                tick = waitForTick(lastTick + 1);
             }
         } else {
             sequence = 0;
         }
 
-        lastTimestamp = now;
-        return ((now - EPOCH_MILLIS) << TIMESTAMP_SHIFT) | (nodeId << NODE_SHIFT) | sequence;
-    }
-
-    private long waitUntil(long targetMillis) {
-        long now = clock.getAsLong();
-        while (now < targetMillis) {
-            Thread.onSpinWait();
-            now = clock.getAsLong();
+        if (tick > MAX_TIMESTAMP) {
+            throw new IllegalStateException(
+                    "ID timestamp space exhausted: move EPOCH_MILLIS forward or widen TIMESTAMP_BITS");
         }
-        return now;
+        lastTick = tick;
+        return (tick << TIMESTAMP_SHIFT) | (nodeId << NODE_SHIFT) | sequence;
     }
 
-    /**
-     * Mints the next ID and encodes it into a compact Base62 short code (default length 5).
-     */
-    public String nextCode() {
-        return nextCode(5);
+    private long currentTick() {
+        return Math.floorDiv(clockMillis.getAsLong() - EPOCH_MILLIS, MILLIS_PER_TICK);
     }
 
-    /**
-     * Mints the next ID and encodes it into a Base62 short code of specified length (e.g. 5 up to 11).
-     */
-    public String nextCode(int length) {
-        return Base62.encode(nextId(), length);
+    private static long startOfTickMillis(long tick) {
+        return EPOCH_MILLIS + tick * MILLIS_PER_TICK;
+    }
+
+    /** Parks in 1 ms steps (a tick is a whole second, so spinning would burn a core). */
+    private long waitForTick(long targetTick) {
+        long tick = currentTick();
+        while (tick < targetTick) {
+            LockSupport.parkNanos(WAIT_STEP_NANOS);
+            tick = currentTick();
+        }
+        return tick;
     }
 }
