@@ -74,8 +74,6 @@ app:
   base-url: ${APP_BASE_URL:http://localhost:8080}
   shortener:
     code-length: ${CODE_LENGTH:7}  # 62^7 ≈ 3.5T codes: ~50% chance of a first collision only after ~2.2M links (5 chars: ~36K)
-  snowflake:
-    epoch: 2024-01-01T00:00:00Z
   analytics-db:
     jdbc-url: ${ANALYTICS_DB_URL:jdbc:h2:mem:analytics;DB_CLOSE_DELAY=-1;MODE=PostgreSQL}
     username: ${ANALYTICS_DB_USER:sa}

@@ -103,7 +103,7 @@ class UrlServiceTest {
 
         ArgumentCaptor<Url> saved = ArgumentCaptor.forClass(Url.class);
         verify(urlRepository).save(saved.capture());
-        assertThat(Base62.encode(saved.getValue().getId(), UrlService.DEFAULT_CODE_LENGTH)).isEqualTo(result.url().shortCode());
+        assertThat(new ShortCodeCodec(UrlService.DEFAULT_CODE_LENGTH).encode(saved.getValue().getId())).isEqualTo(result.url().shortCode());
         assertThat(saved.getValue().isCustomAlias()).isFalse();
 
         ArgumentCaptor<LinkEvent> event = ArgumentCaptor.forClass(LinkEvent.class);
@@ -114,11 +114,19 @@ class UrlServiceTest {
     }
 
     @Test
-    void customConfiguredCodeLengthIsRespected() {
-        UrlService serviceWith7 = new UrlService(new SnowflakeIdGenerator(1), new UrlValidator(),
-                urlRepository, idempotencyKeys, router, publisher, urlCache, BASE_URL, 7);
-        var result = serviceWith7.create(request(LONG_URL), null, REQUEST_ID, null);
-        assertThat(result.url().shortCode()).hasSize(7).matches("[0-9a-zA-Z]{7}");
+    void longerConfiguredCodeLengthIsRespected() {
+        UrlService serviceWith9 = new UrlService(new SnowflakeIdGenerator(1), new UrlValidator(),
+                urlRepository, idempotencyKeys, router, publisher, urlCache, BASE_URL, 9);
+        var result = serviceWith9.create(request(LONG_URL), null, REQUEST_ID, null);
+        assertThat(result.url().shortCode()).hasSize(9).matches("[0-9a-zA-Z]{9}");
+    }
+
+    @Test
+    void codeLengthTooShortForIdWidthIsRejected() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new UrlService(new SnowflakeIdGenerator(1), new UrlValidator(),
+                        urlRepository, idempotencyKeys, router, publisher, urlCache, BASE_URL, 6))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("at least 7");
     }
 
     @Test

@@ -10,7 +10,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6-blue?logo=typescript)](https://www.typescriptlang.org/)
 [![Tests](https://img.shields.io/badge/Tests-239%20Backend%20%2B%206%20Vitest%20Passed-emerald)](https://github.com/Deepanshu954/distributed-url-shortener)
 
-**TinyScale** is an enterprise-grade, distributed URL shortening and real-time link analytics platform designed for extreme read throughput, high availability, and horizontal scalability. Built with a distributed systems architecture featuring **Twitter Snowflake 64-bit ID generation**, **Base62 compact encoding**, **Murmur3 Consistent Hashing with virtual nodes**, **Anti-Stampede Cache-Aside with Redis mutex locks**, and an **asynchronous click telemetry pipeline**.
+**TinyScale** is an enterprise-grade, distributed URL shortening and real-time link analytics platform designed for extreme read throughput, high availability, and horizontal scalability. Built with a distributed systems architecture featuring **compact 40-bit Snowflake-style ID generation**, **Base62 compact encoding**, **Murmur3 Consistent Hashing with virtual nodes**, **Anti-Stampede Cache-Aside with Redis mutex locks**, and an **asynchronous click telemetry pipeline**.
 
 Zero friction: Runs **100% natively without Docker** for local development, deploys as a **13-container distributed cluster**, and offers **live GitHub Pages demo** and **GitHub Actions CI/CD**.
 
@@ -18,10 +18,10 @@ Zero friction: Runs **100% natively without Docker** for local development, depl
 
 ## ⚡ Key Architectural Features
 
-1. **Snowflake Distributed ID Generation**
-   - 64-bit time-ordered unique IDs (`41 bits timestamp | 10 bits machine/node ID | 12 bits sequence`).
-   - Generates up to **4,096 unique IDs per millisecond per node** (~4.19M IDs/sec) with zero database coordination or roundtrips.
-   - Short codes: the ID is bit-mixed (SplitMix64) and reduced to a compact 7-character Base62 code (`[0-9a-zA-Z]`, 62^7 ≈ 3.5 trillion codes, length configurable via `CODE_LENGTH`). Because this reduction is not one-to-one, uniqueness is enforced by the database's unique constraint with automatic retry on collision.
+1. **Compact Snowflake-style Distributed ID Generation**
+   - 40-bit time-ordered unique IDs (`28 bits seconds | 4 bits node ID | 8 bits sequence`): ~8.5 years from a 2026 epoch, 16 nodes, 256 IDs/second per node (4,096/s cluster-wide), with zero database coordination.
+   - Sized deliberately: the classic 64-bit layout (4,096 IDs per *millisecond* per node) would need 11-character codes; 40 bits fit exactly in **7 Base62 characters** (2^40 < 62^7). Widths are constants, so rebalancing for more scale is a one-line change.
+   - Short codes: each ID goes through a keyed 4-round **Feistel permutation** over the 40-bit space, then fixed-width Base62. A Feistel network is a bijection, so codes are **unique by construction** (no collisions, no retries), and consecutive IDs give unrelated-looking codes (not enumerable).
 
 2. **Murmur3 Consistent Hash Ring with 150 Virtual Nodes**
    - Uniform key distribution across independent database shards with minimum data movement during rebalancing ($K/N$ rehash ratio).
@@ -187,8 +187,8 @@ cd frontend && npm test -- --run
 ### High-Concurrency Benchmark
 ```bash
 bash scripts/load-tests/benchmark.sh
-# Results: 20 Snowflake links minted in 0.30s
-# 200 concurrent HTTP 302 redirects with 0% drop rate (p50: ~220ms, avg: ~476ms)
+# Results: Snowflake links minted, 302 redirect latency (p50/p95/p99) and click aggregation
+# Run with RATELIMIT_ENABLED=false to measure raw throughput (otherwise the limiter returns 429s by design)
 # Real-time async click telemetry aggregated seamlessly
 ```
 

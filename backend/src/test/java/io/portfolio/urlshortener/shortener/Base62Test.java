@@ -78,7 +78,7 @@ class Base62Test {
 
     @Test
     void fixedLengthEncodingDispersion() {
-        // Consecutive inputs produce distinct non-clustered 5-character codes
+        // Padding is one-to-one: consecutive inputs stay distinct
         String code1 = Base62.encode(1000L, 5);
         String code2 = Base62.encode(1001L, 5);
         assertThat(code1).isNotEqualTo(code2);
@@ -87,7 +87,13 @@ class Base62Test {
     }
 
     @Test
-    void fixedLengthLengthGreaterThan10DelegatesToStandard() {
-        assertThat(Base62.encode(3844L, 11)).isEqualTo(Base62.encode(3844L));
+    void fixedLengthEncodingIsZeroPaddedAndRoundTrips() {
+        assertThat(Base62.encode(3844L, 7)).isEqualTo("0000100");
+        assertThat(Base62.decode(Base62.encode(987_654_321L, 9))).isEqualTo(987_654_321L);
+    }
+
+    @Test
+    void fixedLengthEncodingRejectsValuesThatDoNotFit() {
+        assertThatThrownBy(() -> Base62.encode(62L * 62, 2)).isInstanceOf(IllegalArgumentException.class);
     }
 }

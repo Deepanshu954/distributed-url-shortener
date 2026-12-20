@@ -10,9 +10,9 @@ import io.portfolio.urlshortener.contracts.UrlCache.Hit;
 import io.portfolio.urlshortener.contracts.UrlCache.NegativeHit;
 import io.portfolio.urlshortener.sharding.ShardProperties;
 import io.portfolio.urlshortener.shortener.AliasConflictException;
-import io.portfolio.urlshortener.shortener.Base62;
 import io.portfolio.urlshortener.shortener.InfraUnavailableException;
 import io.portfolio.urlshortener.shortener.NotFoundException;
+import io.portfolio.urlshortener.shortener.ShortCodeCodec;
 import io.portfolio.urlshortener.shortener.SnowflakeIdGenerator;
 import io.portfolio.urlshortener.shortener.UnauthorizedException;
 import io.portfolio.urlshortener.shortener.UrlValidator;
@@ -49,7 +49,7 @@ public class UrlService {
     static final int NON_HOLDER_RETRIES = 3;
     static final long DEFAULT_RETRY_DELAY_MS = 50;
 
-    public static final int DEFAULT_CODE_LENGTH = 7;
+    public static final int DEFAULT_CODE_LENGTH = ShortCodeCodec.MIN_LENGTH;
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(UrlService.class);
 
     private final SnowflakeIdGenerator idGenerator;
@@ -61,7 +61,7 @@ public class UrlService {
     private final UrlCache urlCache;
     private final ShardProperties shardProperties;
     private final String baseUrl;
-    private final int codeLength;
+    private final ShortCodeCodec shortCodes;
     private final long retryDelayMs;
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -84,7 +84,7 @@ public class UrlService {
         this.urlCache = urlCacheProvider != null ? urlCacheProvider.getIfAvailable() : null;
         this.shardProperties = shardPropertiesProvider != null ? shardPropertiesProvider.getIfAvailable() : null;
         this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
-        this.codeLength = codeLength > 0 ? codeLength : DEFAULT_CODE_LENGTH;
+        this.shortCodes = new ShortCodeCodec(codeLength);
         this.retryDelayMs = DEFAULT_RETRY_DELAY_MS;
     }
 
@@ -118,12 +118,12 @@ public class UrlService {
         this.urlCache = urlCache;
         this.shardProperties = null;
         this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
-        this.codeLength = codeLength > 0 ? codeLength : DEFAULT_CODE_LENGTH;
+        this.shortCodes = new ShortCodeCodec(codeLength);
         this.retryDelayMs = 1;
     }
 
     public int getCodeLength() {
-        return codeLength;
+        return shortCodes.length();
     }
 
     public record CreationResult(UrlResponse url, boolean replayed) {
@@ -167,7 +167,7 @@ public class UrlService {
                     throw new AliasConflictException(code);
                 }
             } else {
-                shortCode = Base62.encode(id, codeLength);
+                shortCode = shortCodes.encode(id);
             }
 
             Url finalUrl = new Url(id, shortCode, request.longUrl(), userId, manageToken, now, expiresAt, custom);
