@@ -6,6 +6,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -31,9 +32,8 @@ import java.util.regex.Pattern;
  *
  * <p><b>Subject</b>: authenticated principal ({@code user:<name>}) if the
  * Spring Security context carries a non-anonymous authentication, else
- * {@code ip:<addr>} where {@code addr} is the first {@code X-Forwarded-For}
- * entry (nginx sets it in compose) falling back to {@code remoteAddr}.
- * We trust XFF here — production would validate the trusted proxy list.
+ * {@code ip:<addr>}, where {@link ClientIpResolver} picks {@code addr} from the
+ * proxy headers it is configured to trust.
  *
  * <p><b>Bucket key</b>: {@code rl:{<subject>}:<limiter>} — the hash-tag braces
  * pin every operation on one bucket to a single Redis Cluster slot (ADR-005).
@@ -72,9 +72,17 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private static final String BODY_UNAVAILABLE = "{\"error\":\"rate limiter unavailable\"}";
 
     private final RateLimiter limiter;
+    private final ClientIpResolver clientIps;
 
-    public RateLimitFilter(RateLimiter limiter) {
+    @Autowired
+    public RateLimitFilter(RateLimiter limiter, ClientIpResolver clientIps) {
         this.limiter = limiter;
+        this.clientIps = clientIps;
+    }
+
+    /** Behind our own nginx: trusts {@code X-Real-IP}, then the first {@code X-Forwarded-For} entry. */
+    public RateLimitFilter(RateLimiter limiter) {
+        this(limiter, new ClientIpResolver(0));
     }
 
     @Override
@@ -86,7 +94,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return;
         }
 
-        String subject = subject(request);
+        String subject = "ip:" + clientIps.resolve(request);
         String key = "rl:{" + subject + "}:" + limiterName;
 
         RateLimitResult decision = limiter.check(key, limiterName);
@@ -126,31 +134,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
             if (path.startsWith(prefix)) return true;
         }
         return false;
-    }
-
-    private static final Pattern SAFE_IP_PATTERN = Pattern.compile("^[0-9a-fA-F:.]+$");
-
-    private static String subject(HttpServletRequest request) {
-        String realIp = request.getHeader("X-Real-IP");
-        if (realIp != null && !realIp.isBlank()) {
-            String clean = realIp.trim();
-            if (clean.length() <= 45 && SAFE_IP_PATTERN.matcher(clean).matches()) {
-                return "ip:" + clean;
-            }
-        }
-        String xff = request.getHeader("X-Forwarded-For");
-        if (xff != null && !xff.isBlank()) {
-            int comma = xff.indexOf(',');
-            String first = (comma < 0 ? xff : xff.substring(0, comma)).trim();
-            if (!first.isEmpty() && first.length() <= 45 && SAFE_IP_PATTERN.matcher(first).matches()) {
-                return "ip:" + first;
-            }
-        }
-        String remote = request.getRemoteAddr();
-        if (remote != null && remote.length() <= 45 && SAFE_IP_PATTERN.matcher(remote).matches()) {
-            return "ip:" + remote;
-        }
-        return "ip:unknown";
     }
 
     private static void write(HttpServletResponse response, int status, String body) throws IOException {

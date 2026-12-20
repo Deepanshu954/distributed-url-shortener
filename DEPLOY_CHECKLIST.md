@@ -3,7 +3,7 @@
 ## ✅ Live now (free)
 | What | Where |
 |---|---|
-| Frontend (GitHub Pages) | https://deepanshu954.github.io/distributed-url-shortener/ |
+| Website (GitHub Pages) | https://deepanshu954.me (also https://deepanshu954.github.io/distributed-url-shortener/, which redirects there once the domain is set) |
 | API (Render free, Singapore) | https://tinyscale-api.onrender.com |
 | API docs | https://tinyscale-api.onrender.com/swagger-ui/index.html |
 | Health | https://tinyscale-api.onrender.com/actuator/health |
@@ -13,7 +13,10 @@
 - **Free-tier limits:** one instance, links stored in memory (reset on restart/redeploy), and a cold start of about 2 minutes if it ever does sleep.
 
 ## Optional for you
-- ☐ **Custom domain:** if Pages serves `deepanshu954.me` (Settings → Pages), add the repo variable `VITE_SITE_URL=https://deepanshu954.me/` (Settings → Secrets and variables → Actions → Variables) so SEO tags point at it.
+- ☐ **Move `deepanshu954.me` to this repo (2 minutes).** The domain is still claimed by an old repo, `Deepanshu9548/distributed-url-shortener-v2`, which serves a July 2026 build with no backend.
+  1. Signed in as **Deepanshu9548**: that repo → Settings → Pages → Custom domain → **Remove** (or set Source to *None* to unpublish it). If the account's Settings → Pages lists `deepanshu954.me` as a verified domain, remove it there too.
+  2. Signed in as **Deepanshu954**: this repo → Settings → Pages → Custom domain → `deepanshu954.me` → **Save**, then tick **Enforce HTTPS** once the certificate is issued (a few minutes up to an hour).
+  DNS needs no change: it already points at GitHub Pages. The build already uses `https://deepanshu954.me/` for SEO tags, `robots.txt` and `sitemap.xml`.
 - ☐ **Google Search Console:** add the site, then submit `<site>/sitemap.xml`.
 - ☐ **Belt-and-braces uptime:** a free UptimeRobot monitor on `https://tinyscale-api.onrender.com/actuator/health/liveness` every 5 minutes.
 

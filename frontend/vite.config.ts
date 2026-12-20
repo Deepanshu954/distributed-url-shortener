@@ -3,7 +3,7 @@ import { defineConfig, loadEnv, type Plugin } from "vite"
 import react from "@vitejs/plugin-react"
 
 /** Public URL of the deployed frontend; override with VITE_SITE_URL at build time. */
-const DEFAULT_SITE_URL = "https://deepanshu954.github.io/distributed-url-shortener/"
+const DEFAULT_SITE_URL = "https://deepanshu954.me/"
 
 /**
  * SEO files that need the absolute site URL: fills __SITE_URL__ in index.html
