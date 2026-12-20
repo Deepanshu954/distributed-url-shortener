@@ -82,6 +82,8 @@ Runs the complete stack — nginx load balancer, 2 app nodes, 2 sharded Postgres
 
 **Single free-tier instance instead:** [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Deepanshu954/distributed-url-shortener) — [`render.yaml`](render.yaml) deploys only the API to Render's free plan (no DB/Redis/Kafka; in-memory H2 with local rate limiting, so data resets when the instance sleeps).
 
+**Keep-alive:** [`.github/workflows/keep-alive.yml`](.github/workflows/keep-alive.yml) pings the free Render API every 5 minutes so it doesn't sleep (best-effort GitHub schedule).
+
 **Frontend on GitHub Pages:** set the repository variable `VITE_API_BASE_URL` to your API URL; the Pages workflow builds against it.
 
 ---
