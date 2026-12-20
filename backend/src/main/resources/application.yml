@@ -111,6 +111,10 @@ ratelimit:
   # true: if Redis is unreachable, enforce limits with a per-instance in-memory
   # bucket instead of the fail-open/closed policy (single-node hosts without Redis).
   local-fallback: ${RATELIMIT_LOCAL_FALLBACK:false}
+  client-ip:
+    # 0: behind our nginx (trust X-Real-IP). N: behind N proxies that append to
+    # X-Forwarded-For (e.g. a PaaS edge); the client is the Nth entry from the right.
+    trusted-proxies: ${CLIENT_IP_TRUSTED_PROXIES:0}
   limiters:
     write:    { capacity: 10,  refill-per-minute: 10,  fail-open: false }
     redirect: { capacity: 100, refill-per-minute: 100, fail-open: true }
