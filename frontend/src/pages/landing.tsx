@@ -178,7 +178,7 @@ export default function Landing() {
             </span>
           </h1>
           <p className="text-lg sm:text-xl text-muted-foreground max-w-2xl mx-auto">
-            High-throughput URL shortener powered by Snowflake 64-bit sequencers, Murmur3 consistent hashing, and anti-stampede caching.
+            High-throughput URL shortener powered by compact 40-bit Snowflake IDs, Murmur3 consistent hashing, and anti-stampede caching.
           </p>
         </div>
 
@@ -266,7 +266,7 @@ export default function Landing() {
                 <div className="flex items-center gap-2 text-emerald-500 font-semibold text-sm">
                   <Check className="h-4 w-4" /> Link Shortened Successfully!
                 </div>
-                <span className="text-xs font-mono text-muted-foreground">Snowflake 64-bit ID</span>
+                <span className="text-xs font-mono text-muted-foreground">40-bit Snowflake ID</span>
               </div>
             </CardHeader>
             <CardContent className="p-4 sm:p-6 space-y-4">
@@ -412,9 +412,9 @@ export default function Landing() {
             <Card className="bg-card/50 border-border/60">
               <CardHeader className="pb-2">
                 <Server className="h-5 w-5 text-indigo-500 mb-1" />
-                <CardTitle className="text-sm font-semibold">Snowflake 64-bit ID</CardTitle>
+                <CardTitle className="text-sm font-semibold">40-bit Snowflake ID</CardTitle>
                 <CardDescription className="text-xs">
-                  41-bit epoch delta + 10-bit Node ID + 12-bit sequence. 4,096,000 unique IDs/sec/node without central DB locking.
+                  28-bit seconds + 4-bit node ID + 8-bit sequence, Feistel-permuted into collision-free 7-character codes. No central DB locking.
                 </CardDescription>
               </CardHeader>
             </Card>

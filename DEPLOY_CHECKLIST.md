@@ -1,26 +1,35 @@
-# Go-live checklist: your steps
+# Deployment status and checklist
 
-Everything in the code is ready and tested. These steps need **your** accounts, so only you can do them.
-Total: about **40–60 minutes**, plus DNS propagation (usually 5–60 minutes).
+## ✅ Live now (free)
+| What | Where |
+|---|---|
+| Frontend (GitHub Pages) | https://deepanshu954.github.io/distributed-url-shortener/ |
+| API (Render free, Singapore) | https://tinyscale-api.onrender.com |
+| API docs | https://tinyscale-api.onrender.com/swagger-ui/index.html |
+| Health | https://tinyscale-api.onrender.com/actuator/health |
 
-Final result:
-- `https://<your-domain>`: dashboard, plus short links like `https://<your-domain>/aB3xK9q`
-- `https://<your-domain>/swagger-ui/index.html`: API docs
-- `https://grafana.<your-domain>`: live metrics (read-only for visitors)
+- **Keep-alive:** a GitHub Action pings the API every 5 minutes so it doesn't sleep.
+- **SEO:** title, description, canonical, Open Graph/Twitter preview image, JSON-LD, `robots.txt`, `sitemap.xml` and a web manifest, all generated for the site URL.
+- **Free-tier limits:** one instance, links stored in memory (reset on restart/redeploy), and a cold start of about 2 minutes if it ever does sleep.
+
+## Optional for you
+- ☐ **Custom domain:** if Pages serves `deepanshu954.me` (Settings → Pages), add the repo variable `VITE_SITE_URL=https://deepanshu954.me/` (Settings → Secrets and variables → Actions → Variables) so SEO tags point at it.
+- ☐ **Google Search Console:** add the site, then submit `<site>/sitemap.xml`.
+- ☐ **Belt-and-braces uptime:** a free UptimeRobot monitor on `https://tinyscale-api.onrender.com/actuator/health/liveness` every 5 minutes.
 
 ---
 
-## ☐ 1. Merge the branch into `master` (2 min)
-GitHub access works now, and all changes are pushed to branch `claude/inspiring-pascal-610uwp`.
-On GitHub, open a pull request from that branch into `master` and merge it
-(or ask Claude to open the PR). The server setup deploys from `master`.
+# Upgrade: full cluster on one server (optional)
 
-## ☐ 2. Claim GitHub Student Pack offers (15 min)
+Runs everything (load balancer, 2 app nodes, sharded Postgres + replicas, Redis, Kafka, Prometheus, Grafana) with persistent data.
+Total: about **40–60 minutes**, plus DNS propagation.
+
+## ☐ 1. Claim GitHub Student Pack offers (15 min)
 At https://education.github.com/pack (check the current amounts there):
 - **DigitalOcean** credit (usually $200 for 1 year). This pays for the server.
 - **A free domain**, e.g. Namecheap `.me` or `.tech` (usually free for 1 year). Pick something like `tinyscale.me`.
 
-## ☐ 3. Create the server (5 min)
+## ☐ 2. Create the server (5 min)
 DigitalOcean → Create → Droplet:
 - Image: **Ubuntu 24.04 LTS**
 - Size: Basic, Regular, **4 GB RAM / 2 vCPU** (about $24/month, so the credit covers about 8 months)
@@ -30,7 +39,7 @@ DigitalOcean → Create → Droplet:
 
 > 2 GB will not fit the full cluster (2 JVMs, 5 Postgres, Kafka, Redis, Grafana).
 
-## ☐ 4. Point the domain at the server (5 min + propagation)
+## ☐ 3. Point the domain at the server (5 min + propagation)
 At your domain registrar → DNS settings, add two **A records**:
 
 | Host | Value |
@@ -40,7 +49,7 @@ At your domain registrar → DNS settings, add two **A records**:
 
 Check with: `nslookup <your-domain>` (it should return the droplet IP).
 
-## ☐ 5. Deploy (one command, about 10 min of building)
+## ☐ 4. Deploy (one command, about 10 min of building)
 Wait until DNS resolves, so HTTPS certificates can be issued. Then in DigitalOcean → droplet → **Console** (no SSH needed):
 
 ```bash
@@ -50,11 +59,11 @@ curl -fsSL https://raw.githubusercontent.com/Deepanshu954/distributed-url-shorte
 
 To deploy future updates, run the same command again.
 
-## ☐ 6. (Optional) Make the GitHub Pages copy use the live API (2 min)
+## ☐ 5. (Optional) Make the GitHub Pages copy use the live API (2 min)
 Repo → Settings → Secrets and variables → Actions → **Variables** → New:
 `VITE_API_BASE_URL` = `https://<your-domain>`. The next push to `master` rebuilds Pages.
 
-## ☐ 7. Smoke test (2 min)
+## ☐ 6. Smoke test (2 min)
 ```bash
 curl https://<your-domain>/actuator/health
 curl -X POST https://<your-domain>/api/links -H 'Content-Type: application/json' -d '{"longUrl":"https://kernel.org"}'
@@ -63,10 +72,12 @@ Or just open `https://<your-domain>` and shorten a link.
 
 ---
 
-### Shortcut: let Claude do steps 3 and 5
-After step 1, create a DigitalOcean **API token** (DigitalOcean → API → Generate, write scope) and tell Claude.
-Claude will ask for it through a secure form (never paste it in chat), then create the droplet and deploy.
-You'd still do step 4 (DNS) yourself, unless you move the domain's nameservers to DigitalOcean.
+### Shortcut: let Claude do steps 2 and 4
+Create a DigitalOcean **API token** (DigitalOcean → API → Generate, write scope). Save it in the
+**distributed-url-shortener** cloud environment (session title bar → environment menu → Edit →
+Network secrets, host `api.digitalocean.com`, Bearer). Never paste it in chat. Then start a new
+session on that environment and ask Claude to deploy. Without a domain, Claude can use
+`<server-ip>.sslip.io`, which gets real HTTPS.
 
 ### Notes for demos
 - Writes are rate-limited to 10 per minute per IP (redirects: 100). That's intentional abuse protection. Don't hit it live in front of an interviewer.
