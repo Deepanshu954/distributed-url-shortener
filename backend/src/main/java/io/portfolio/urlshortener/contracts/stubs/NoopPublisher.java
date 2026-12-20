@@ -19,11 +19,17 @@ import java.util.concurrent.*;
 public class NoopPublisher implements EventPublisher {
     private static final Logger log = LoggerFactory.getLogger(NoopPublisher.class);
     private static final int BATCH_SIZE = 100;
+    /** Backlog cap: beyond this, clicks are dropped (and counted) instead of growing the heap. */
+    static final int MAX_BUFFERED_CLICKS = 50_000;
 
     private final io.portfolio.urlshortener.events.ClickConsumer clickConsumer;
     private final io.portfolio.urlshortener.events.LinkEventConsumer linkEventConsumer;
 
-    private final ConcurrentLinkedQueue<ClickEvent> clickBuffer = new ConcurrentLinkedQueue<>();
+    // Bounded, with an O(1) size(); ConcurrentLinkedQueue.size() walks the whole queue.
+    private final BlockingQueue<ClickEvent> clickBuffer = new LinkedBlockingQueue<>(MAX_BUFFERED_CLICKS);
+    private final java.util.concurrent.atomic.AtomicLong droppedClicks = new java.util.concurrent.atomic.AtomicLong();
+    /** At most one early flush queued at a time, however fast clicks arrive. */
+    private final java.util.concurrent.atomic.AtomicBoolean flushQueued = new java.util.concurrent.atomic.AtomicBoolean();
     private final ExecutorService linkWorker = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "async-link-worker");
         t.setDaemon(true);
@@ -49,9 +55,18 @@ public class NoopPublisher implements EventPublisher {
     @Override
     public void publishClick(ClickEvent event) {
         if (clickConsumer != null && event != null) {
-            clickBuffer.offer(event);
-            if (clickBuffer.size() >= BATCH_SIZE) {
-                linkWorker.submit(this::flushBatch);
+            if (!clickBuffer.offer(event)) {
+                long dropped = droppedClicks.incrementAndGet();
+                if (dropped == 1 || dropped % 1000 == 0) {
+                    log.warn("click buffer full ({} events): dropped {} clicks so far", MAX_BUFFERED_CLICKS, dropped);
+                }
+                return;
+            }
+            if (clickBuffer.size() >= BATCH_SIZE && flushQueued.compareAndSet(false, true)) {
+                linkWorker.submit(() -> {
+                    flushQueued.set(false);
+                    flushBatch();
+                });
             }
         }
     }
@@ -84,6 +99,11 @@ public class NoopPublisher implements EventPublisher {
             }
             processed++;
         }
+    }
+
+    /** Clicks dropped because the buffer was full (for tests and diagnostics). */
+    long droppedClicks() {
+        return droppedClicks.get();
     }
 
     @PreDestroy
