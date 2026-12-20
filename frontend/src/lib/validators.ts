@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+/** Aliases the backend reserves (they would shadow API or ops routes). */
 const restrictedAliases = [
   'api',
   'auth',
@@ -21,29 +22,8 @@ export const normalizeUrl = (url: string) => {
   return trimmed;
 };
 
-export const linkSchema = z.object({
-  longUrl: z
-    .string()
-    .min(1, 'Please enter a URL to shorten')
-    .max(8192, 'URL too long')
-    .transform(normalizeUrl)
-    .refine((url) => {
-      try {
-        const u = new URL(url);
-        return u.protocol === 'http:' || u.protocol === 'https:';
-      } catch {
-        return false;
-      }
-    }, 'Invalid website address. Example: google.com or https://example.com'),
-  customAlias: z
-    .string()
-    .regex(/^[0-9a-zA-Z_-]{4,30}$/, 'Alias must be 4-30 characters (alphanumeric, dash, underscore)')
-    .refine((alias) => !restrictedAliases.includes(alias.toLowerCase()), 'This alias is reserved')
-    .optional()
-    .or(z.literal('')),
-  ttlType: z.enum(['none', 'ttl', 'expiresAt']),
-  ttlSeconds: z.number().positive().optional().or(z.literal('')),
-  expiresAt: z.string().optional().or(z.literal('')),
-});
-
-export type LinkFormData = z.infer<typeof linkSchema>;
+/** Custom alias rule, the same as the backend's UrlValidator: 4-30 of [0-9a-zA-Z_-], not reserved. */
+export const aliasSchema = z
+  .string()
+  .regex(/^[0-9a-zA-Z_-]{4,30}$/, 'Alias must be 4-30 characters (alphanumeric, dash, underscore)')
+  .refine((alias) => !restrictedAliases.includes(alias.toLowerCase()), 'This alias is reserved');

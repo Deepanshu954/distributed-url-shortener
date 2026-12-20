@@ -8,9 +8,9 @@
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3.5-brightgreen?logo=springboot)](https://spring.io/projects/spring-boot)
 [![React](https://img.shields.io/badge/React-18.3-blue?logo=react)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6-blue?logo=typescript)](https://www.typescriptlang.org/)
-[![Tests](https://img.shields.io/badge/Tests-263%20Backend%20%2B%2013%20Vitest%20Passed-emerald)](https://github.com/Deepanshu954/distributed-url-shortener)
+[![Tests](https://img.shields.io/badge/Tests-262%20Backend%20%2B%2014%20Vitest%20Passed-emerald)](https://github.com/Deepanshu954/distributed-url-shortener)
 
-**TinyScale** is an enterprise-grade, distributed URL shortening and real-time link analytics platform designed for extreme read throughput, high availability, and horizontal scalability. Built with a distributed systems architecture featuring **compact 40-bit Snowflake-style ID generation**, **Base62 compact encoding**, **Murmur3 Consistent Hashing with virtual nodes**, **Anti-Stampede Cache-Aside with Redis mutex locks**, and an **asynchronous click telemetry pipeline**.
+**TinyScale** is an enterprise-grade, distributed URL shortening and real-time link analytics platform designed for extreme read throughput, high availability, and horizontal scalability. Built with a distributed systems architecture featuring **compact 40-bit Snowflake-style ID generation**, **readable 7-character Base58 codes**, **Murmur3 Consistent Hashing with virtual nodes**, **Anti-Stampede Cache-Aside with Redis mutex locks**, and an **asynchronous click telemetry pipeline**.
 
 Zero friction: Runs **100% natively without Docker** for local development, deploys as a **13-container distributed cluster**, and offers **live GitHub Pages demo** and **GitHub Actions CI/CD**.
 
@@ -20,29 +20,32 @@ Zero friction: Runs **100% natively without Docker** for local development, depl
 
 1. **Compact Snowflake-style Distributed ID Generation**
    - 40-bit time-ordered unique IDs (`28 bits seconds | 4 bits node ID | 8 bits sequence`): ~8.5 years from a 2026 epoch, 16 nodes, 256 IDs/second per node (4,096/s cluster-wide), with zero database coordination.
-   - Sized deliberately: the classic 64-bit layout (4,096 IDs per *millisecond* per node) would need 11-character codes; 40 bits fit exactly in **7 Base62 characters** (2^40 < 62^7). Widths are constants, so rebalancing for more scale is a one-line change.
-   - Short codes: each ID goes through a keyed 4-round **Feistel permutation** over the 40-bit space, then fixed-width Base62. A Feistel network is a bijection, so codes are **unique by construction** (no collisions, no retries), and consecutive IDs give unrelated-looking codes (not enumerable).
+   - Sized deliberately: the classic 64-bit layout (4,096 IDs per *millisecond* per node) would need 11-character codes; 40 bits fit in **7 Base58 characters** (2^40 ≈ 1.10 T < 58^7 ≈ 2.21 T). Widths are constants, so rebalancing for more scale is a one-line change.
+   - Short codes: each ID goes through a keyed 4-round **Feistel permutation** over the 40-bit space, then fixed-width **Base58** (no look-alike `0 O I l`). A Feistel network is a bijection, so codes are **unique by construction** (no collisions, no retries, no "used IDs" table), and consecutive IDs give unrelated-looking codes (not enumerable).
 
 2. **Murmur3 Consistent Hash Ring with 150 Virtual Nodes**
-   - Uniform key distribution across independent database shards with minimum data movement during rebalancing ($K/N$ rehash ratio).
-   - Dynamically routes read/write traffic across sharded PostgreSQL databases or standalone instances.
+   - Measured on 100k keys: 50.6% / 49.4% across two shards; adding a third shard moves 30.4% of keys (ideal 1/3), all of them to the new shard.
+   - Writes go to each shard's primary, reads to its streaming replica (one retry on the primary if the replica is unreachable), each shard behind its own circuit breaker.
 
 3. **Stampede-Proof Cache-Aside Pattern**
-   - Redis cache-aside for hot redirects.
-   - Prevents cache stampedes (dogpiling) using atomic `SETNX` distributed mutex locking.
-   - Mitigates mass cache expirations with randomised TTL jitter ($\pm 10\%$).
+   - Redis cache-aside for hot redirects; a cached redirect makes zero database queries.
+   - Prevents cache stampedes (dogpiling) with an atomic `SET NX PX` lock; caches "not found" for 60 s against scanners.
+   - Randomised TTL jitter ($\pm 10\%$) against synchronized expiry; write-through after create/update/delete so a lagging replica can't plant stale entries.
 
 4. **Non-Blocking Asynchronous Click Analytics**
-   - High-throughput click redirection ($O(1)$ response time) decoupled from heavy analytical writes.
-   - Kafka event streaming with automatic fallback to bounded internal thread pools during network partition or zero-cost native mode.
+   - The redirect returns immediately; clicks are published as events and aggregated asynchronously.
+   - Kafka (keyed by short code, 6 partitions) with an idempotent consumer: a dedup table on the event ID gives exactly-once *effect* over at-least-once delivery. Without Kafka, a bounded in-process pipeline feeds the same consumer.
 
 5. **Token Bucket Distributed Rate Limiter**
-   - Pure IP-based rate limiting implemented in atomic Redis Lua scripts, with a circuit breaker and an optional per-instance in-memory token-bucket fallback (`RATELIMIT_LOCAL_FALLBACK=true`) for when Redis is unreachable.
+   - Per-client token buckets in one atomic Redis Lua script (writes 10/min, redirects 100/min), with proxy-aware client-IP resolution, a circuit breaker, and an in-memory fallback (`RATELIMIT_LOCAL_FALLBACK=true`) when Redis is unreachable.
 
 6. **Full-Featured Modern Web Dashboard**
-   - Built with React 18, TypeScript, Tailwind CSS, Lucide Icons, and Recharts.
-   - Real-time client-side QR code generator with 1-click PNG high-res export.
-   - Interactive click metrics, daily referral timeline charts, and instant link editing.
+   - React 18, TypeScript, Tailwind CSS, TanStack Query and Recharts; route-level code splitting keeps the first load small.
+   - Client-side QR codes with PNG export, click counts and last referrer per link, editing and deletion with the link's manage token.
+   - Retries with a "waking up" notice while the free API cold-starts.
+
+7. **Data Lifecycle**
+   - An hourly job purges links that expired more than a day ago and idempotency keys past their 24 h window, on every shard, with indexes on both timestamp columns (`V2` migration).
 
 ---
 
@@ -101,11 +104,13 @@ The free layout runs one shard, so sharding and Kafka are switched off there (`S
 
 ## 📖 REST API Reference
 
+Interactive docs: [Swagger UI](https://tinyscale-api.onrender.com/swagger-ui/index.html). Errors are JSON: `{"error": "..."}`.
+
 ### 1. Shorten a URL
 ```http
 POST /api/links
 Content-Type: application/json
-Idempotency-Key: <optional-uuid>
+Idempotency-Key: <optional, e.g. a UUID>
 
 {
   "longUrl": "https://github.com/torvalds/linux",
@@ -113,57 +118,67 @@ Idempotency-Key: <optional-uuid>
   "ttlSeconds": 86400
 }
 ```
+`customAlias`, `ttlSeconds` and `expiresAt` (ISO-8601) are optional.
 
-**Response (201 Created):**
+**Response (201 Created; 200 OK when the same Idempotency-Key is replayed within 24 h):**
 ```json
 {
   "shortCode": "torvalds-linux",
+  "shortUrl": "https://tinyscale-api.onrender.com/torvalds-linux",
   "longUrl": "https://github.com/torvalds/linux",
-  "createdAt": "2026-09-07T12:00:00Z",
-  "expiresAt": "2026-09-08T12:00:00Z"
+  "expiresAt": "2026-12-21T12:00:00Z",
+  "manageToken": "6f1c…"
 }
 ```
+Keep `manageToken`: it is returned only once and is required to update or delete the link.
+Errors: `400` invalid URL/alias, `409` alias taken, `429` rate limited (with `Retry-After`).
 
-### 2. Follow Short URL (Redirect)
+### 2. Follow a short URL (redirect)
 ```http
 GET /{shortCode}
 ```
-**Response:** `HTTP 302 Found` with `Location: <longUrl>`. Automatically increments asynchronous click analytics.
+`302 Found` with `Location: <longUrl>`; `404` if unknown or expired. The click is recorded asynchronously.
 
-### 3. Retrieve Link Metadata
+### 3. Link metadata
 ```http
 GET /api/links/{shortCode}
 ```
 
-### 4. Update Destination URL
+### 4. Update destination or expiry
 ```http
 PUT /api/links/{shortCode}
+X-Manage-Token: <manageToken>
 Content-Type: application/json
 
-{
-  "newLongUrl": "https://kernel.org"
-}
+{ "longUrl": "https://kernel.org" }
 ```
-*(Automatically evicts cache across all tiers to eliminate stale redirects)*.
+`403` with a wrong token. The cache is updated in the same request, so the next redirect uses the new destination.
 
-### 5. Delete Short Link
+### 5. Delete a link
 ```http
 DELETE /api/links/{shortCode}
+X-Manage-Token: <manageToken>
 ```
+`204 No Content`; the code answers `404` from then on.
 
-### 6. Query Click Analytics
+### 6. Click analytics
 ```http
 GET /api/links/{shortCode}/stats
 ```
-**Response (200 OK):**
 ```json
 {
   "shortCode": "torvalds-linux",
   "clickCount": 1420,
-  "lastClickedAt": "2026-09-07T15:20:10Z",
+  "lastClickAt": "2026-12-20T15:20:10Z",
   "lastReferrer": "https://news.ycombinator.com"
 }
 ```
+
+### 7. Recent links (all shards)
+```http
+GET /api/links?page=0&size=20
+```
+Spring `Page` JSON, newest first, merged across shards (`size` ≤ 100, at most 10,000 rows deep).
 
 ---
 
@@ -174,13 +189,13 @@ Both the backend and frontend have comprehensive test suites ensuring zero regre
 ### Backend Test Suite (JUnit 5 + Mockito + Testcontainers + SpringBootTest)
 ```bash
 mvn test
-# Results: 263 Tests Run, 0 Failures, 0 Errors, 0 Skipped
+# Results: 262 Tests Run, 0 Failures, 0 Errors, 0 Skipped
 ```
 
 ### Frontend Test Suite (Vitest + React Testing Library + MSW)
 ```bash
 cd frontend && npm test -- --run
-# Results: 13 Tests Run, 13 Passed
+# Results: 14 Tests Run, 14 Passed
 ```
 
 ### High-Concurrency Benchmark
@@ -203,39 +218,33 @@ cd frontend && npm run build
 
 ```
 distributed-url-shortener/
-├── backend/                               # Spring Boot 3 Java Backend
+├── backend/                               # Spring Boot 3.3, Java 21
 │   ├── src/main/java/io/portfolio/urlshortener/
-│   │   ├── analytics/                     # Async click stream & aggregation
-│   │   ├── cache/                         # Stampede-proof Cache-Aside (Redis)
-│   │   ├── common/                        # SecurityConfig, CORS, GlobalExceptionHandler
-│   │   ├── events/                        # Kafka event publisher & threadpool fallbacks
-│   │   ├── ratelimit/                     # Token Bucket IP rate limiter
-│   │   ├── sharding/                      # Snowflake generator & Consistent Hash Ring
-│   │   └── shortener/                     # Link entity, service, and REST controllers
+│   │   ├── shortener/                     # Snowflake IDs, Feistel + Base58 codes, validation, service, REST, purge job
+│   │   ├── sharding/                      # Consistent hash ring, shard router, routing DataSource
+│   │   ├── cache/                         # Redis cache-aside with stampede lock and negative cache
+│   │   ├── ratelimit/                     # Token buckets (Redis Lua + in-memory fallback), client-IP resolution
+│   │   ├── events/                        # Kafka publisher and idempotent consumers
+│   │   ├── analytics/                     # Click stats API and aggregation
+│   │   ├── contracts/                     # Interfaces (ShardRouter, UrlCache, EventPublisher, RateLimiter) + defaults
+│   │   ├── config/                        # Shard and analytics persistence units
+│   │   └── common/                        # Security, CORS, filters (request id, instance), errors, OpenAPI
 │   ├── src/main/resources/
-│   │   ├── application.yml                # Config; defaults to native H2 / no-Redis mode
-│   │   └── db/migration/                  # Flyway database schemas
-│   ├── Dockerfile                         # Multi-stage backend container definition
-│   └── pom.xml                            # Backend Maven POM
-├── frontend/                              # Vite + React 18 Modern SPA
-│   ├── src/
-│   │   ├── components/                    # LinkTable, StatsChart, NavBar, UI primitives
-│   │   ├── hooks/                         # TanStack Query hooks (use-links, use-stats)
-│   │   ├── pages/                         # Landing, Dashboard, LinkDetail, Redirect
-│   │   └── lib/                           # API client, Base62 validator, LocalStorage
-│   ├── public/                            # Static web assets & icons
-│   ├── package.json                       # Frontend dependencies & scripts
-│   └── vite.config.ts                     # Vite build configuration
-├── docker/                                # Multi-shard PostgreSQL, Redis, Kafka, Observability
-│   ├── docker-compose.yml                 # Distributed cluster orchestration
-│   ├── postgres/                          # Shard replication initialization
-│   ├── prometheus/                        # Metrics scraping configuration
-│   └── grafana/                           # Dashboards & alert provisioning
-├── scripts/                               # Operational, testing & verification scripts
-│   ├── run-local.sh                       # 1-Click native zero-docker runner
-│   ├── demo/                              # Smoke test & live demonstration scripts (demo.sh)
-│   └── load-tests/                        # Concurrency benchmarks and JMeter test suites
-└── pom.xml                                # Root Maven aggregator POM
+│   │   ├── application.yml                # Config; defaults to single-node H2, no Redis/Kafka
+│   │   ├── db/migration/                  # Flyway: shard (V1 links, V2 purge indexes) and analytics
+│   │   └── lua/token_bucket.lua           # Atomic rate-limit script
+│   └── Dockerfile                         # Multi-stage image; JVM flags via JAVA_OPTS
+├── frontend/                              # React 18 + Vite + TypeScript SPA
+│   └── src/{pages,components,hooks,lib,test}
+├── docker/                                # Compose cluster: nginx, 2 apps, sharded Postgres + replicas,
+│                                          # Redis, Kafka, Prometheus, Grafana; prod override with Caddy
+├── scripts/
+│   ├── run-local.sh                       # Run backend + frontend locally without Docker
+│   ├── deploy/server-setup.sh             # Idempotent VM setup for the production cluster
+│   ├── demo/                              # Scripted API walkthrough
+│   └── load-tests/                        # Benchmark, JMeter plans, seed data
+├── render.yaml                            # Free Render deployment (API + Key Value) as code
+└── .github/workflows/                     # CI, Pages deploy, keep-alive
 ```
 
 ---

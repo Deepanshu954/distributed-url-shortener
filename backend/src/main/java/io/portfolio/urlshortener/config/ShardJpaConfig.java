@@ -15,6 +15,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import jakarta.persistence.EntityManagerFactory;
 import javax.sql.DataSource;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 
 @Configuration
 @EntityScan(basePackages = "io.portfolio.urlshortener.shortener")
@@ -25,9 +27,9 @@ public class ShardJpaConfig {
     @Primary
     @ConditionalOnProperty(prefix = "app.sharding", name = "enabled", havingValue = "false", matchIfMissing = true)
     public DataSource shardDataSource(
-            @org.springframework.beans.factory.annotation.Value("${spring.datasource.url:jdbc:h2:mem:shortener;DB_CLOSE_DELAY=-1;MODE=PostgreSQL;NON_KEYWORDS=KEY}") String url,
-            @org.springframework.beans.factory.annotation.Value("${spring.datasource.username:sa}") String username,
-            @org.springframework.beans.factory.annotation.Value("${spring.datasource.password:}") String password) {
+            @Value("${spring.datasource.url:jdbc:h2:mem:shortener;DB_CLOSE_DELAY=-1;MODE=PostgreSQL;NON_KEYWORDS=KEY}") String url,
+            @Value("${spring.datasource.username:sa}") String username,
+            @Value("${spring.datasource.password:}") String password) {
         com.zaxxer.hikari.HikariDataSource ds = new com.zaxxer.hikari.HikariDataSource();
         ds.setPoolName("shard-primary-db");
         ds.setJdbcUrl(url);
@@ -52,7 +54,7 @@ public class ShardJpaConfig {
     @Primary
     public LocalContainerEntityManagerFactoryBean entityManagerFactory(
             DataSource dataSource,
-            @org.springframework.beans.factory.annotation.Qualifier("defaultShardFlyway") ObjectProvider<Flyway> flywayProvider) {
+            @Qualifier("defaultShardFlyway") ObjectProvider<Flyway> flywayProvider) {
         flywayProvider.ifAvailable(Flyway::migrate);
 
         LocalContainerEntityManagerFactoryBean emf = new LocalContainerEntityManagerFactoryBean();

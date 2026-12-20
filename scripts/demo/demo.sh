@@ -31,8 +31,8 @@ if [ "$HEALTH_STATUS" != "UP" ]; then
 fi
 echo -e "${GREEN}✓ Engine status: UP${NC}\n"
 
-# 2. Create Short Link with Auto Base62 Generation (Snowflake ID)
-echo -e "${YELLOW}[2/7] Generating Snowflake ID & Base62 Short Code (POST /api/links)...${NC}"
+# 2. Create Short Link with Auto Base58 Generation (Snowflake ID)
+echo -e "${YELLOW}[2/7] Generating Snowflake ID & Base58 Short Code (POST /api/links)...${NC}"
 TARGET_URL="https://github.com/torvalds/linux"
 CREATE_RES=$(curl -s -X POST "$BASE_URL/api/links" \
   -H "Content-Type: application/json" \
@@ -51,6 +51,7 @@ echo -e "${YELLOW}[3/7] Creating Custom Brand Alias (customAlias: 'linus-torvald
 ALIAS_RES=$(curl -s -X POST "$BASE_URL/api/links" \
   -H "Content-Type: application/json" \
   -d '{"longUrl":"https://kernel.org","customAlias":"linus-torvalds"}')
+MANAGE_TOKEN=$(echo "$ALIAS_RES" | grep -o '"manageToken":"[^"]*' | cut -d'"' -f4)
 echo -e "${GREEN}✓ Alias created:${NC} $ALIAS_RES\n"
 
 # 4. Test 302 Redirection & Async Click Event
@@ -69,19 +70,24 @@ echo -e "${GREEN}✓ Recorded Click Count: ${BOLD}$CLICK_COUNT${NC}"
 echo -e "  Telemetry payload: $STATS_RES\n"
 
 # 6. Update Destination URL & Test Cache Invalidation
-echo -e "${YELLOW}[6/7] Updating Destination & Evicting Cache (PUT /api/links/linus-torvalds)...${NC}"
+echo -e "${YELLOW}[6/7] Updating Destination with the manage token (PUT /api/links/linus-torvalds)...${NC}"
 NEW_TARGET="https://www.linuxfoundation.org"
-curl -s -X PUT "$BASE_URL/api/links/linus-torvalds" \
+UPDATE_STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X PUT "$BASE_URL/api/links/linus-torvalds" \
   -H "Content-Type: application/json" \
-  -d "{\"newLongUrl\":\"$NEW_TARGET\"}" > /dev/null
+  -H "X-Manage-Token: $MANAGE_TOKEN" \
+  -d "{\"longUrl\":\"$NEW_TARGET\"}")
 
 UPDATED_LOC=$(curl -s -I "$BASE_URL/linus-torvalds" | grep -i "location:" | tr -d '\r\n')
-echo -e "${GREEN}✓ Cache successfully evicted.${NC}"
+if [ "$UPDATE_STATUS" != "200" ] || ! echo "$UPDATED_LOC" | grep -q "$NEW_TARGET"; then
+  echo -e "${RED}Update failed: HTTP $UPDATE_STATUS, $UPDATED_LOC${NC}\n"
+  exit 1
+fi
+echo -e "${GREEN}✓ Destination updated (the cache is written through in the same request).${NC}"
 echo -e "  New Destination: $UPDATED_LOC\n"
 
 # 7. Delete Short Link & Verify 404
 echo -e "${YELLOW}[7/7] Deleting Link & Verifying Eviction (DELETE /api/links/linus-torvalds)...${NC}"
-curl -s -X DELETE "$BASE_URL/api/links/linus-torvalds" > /dev/null
+curl -s -X DELETE "$BASE_URL/api/links/linus-torvalds" -H "X-Manage-Token: $MANAGE_TOKEN" > /dev/null
 HTTP_STATUS_404=$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL/linus-torvalds")
 
 if [ "$HTTP_STATUS_404" == "404" ]; then
@@ -92,5 +98,5 @@ else
 fi
 
 echo -e "${GREEN}${BOLD}=================================================================="
-echo "    All System Lifecycle Tests Succeeded With 100% Reliability!    "
+echo "             All lifecycle steps succeeded.                       "
 echo "==================================================================${NC}"

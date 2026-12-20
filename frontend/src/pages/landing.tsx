@@ -23,9 +23,8 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { api } from '@/lib/api';
-import { normalizeUrl } from '@/lib/validators';
-import { getLocalLinks, saveLocalLink, type LinkItem } from '@/hooks/use-links';
+import { aliasSchema, normalizeUrl } from '@/lib/validators';
+import { getLocalLinks, useCreateLink, type LinkItem } from '@/hooks/use-links';
 import { QRCodeSVG } from 'qrcode.react';
 import { getDirectShortUrl, formatShortUrlDisplay } from '@/lib/short-url';
 
@@ -42,11 +41,7 @@ const formSchema = z.object({
         return false;
       }
     }, 'Invalid web address (e.g. google.com or https://example.com)'),
-  customAlias: z
-    .string()
-    .regex(/^[0-9a-zA-Z_-]{4,30}$/, 'Alias must be 4-30 characters (alphanumeric, dash, underscore)')
-    .optional()
-    .or(z.literal('')),
+  customAlias: aliasSchema.optional().or(z.literal('')),
   ttl: z.string().optional(),
 });
 
@@ -61,6 +56,7 @@ export default function Landing() {
   const [createdLink, setCreatedLink] = useState<LinkItem | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const createLink = useCreateLink();
   const [showQrModal, setShowQrModal] = useState(false);
   const qrRef = useRef<SVGSVGElement>(null);
 
@@ -121,7 +117,7 @@ export default function Landing() {
 
   const onSubmit = async (data: FormValues) => {
     try {
-      const payload: Record<string, unknown> = {
+      const payload: { longUrl: string; customAlias?: string; ttlSeconds?: number } = {
         longUrl: normalizeUrl(data.longUrl),
       };
 
@@ -138,13 +134,9 @@ export default function Landing() {
         ? crypto.randomUUID()
         : String(Date.now());
 
-      const res = await api.post<LinkItem>('/api/links', payload, {
-        headers: { 'Idempotency-Key': idempotencyKey },
-      });
-
-      const newLink = res.data;
+      // One key per submit: automatic retries (e.g. while the API wakes up) can't create duplicates.
+      const newLink = await createLink.mutateAsync({ ...payload, idempotencyKey });
       setCreatedLink(newLink);
-      saveLocalLink(newLink);
       setRecentLinks(getLocalLinks());
       toast.success('Short link generated successfully!');
       reset();

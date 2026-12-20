@@ -8,7 +8,6 @@ import io.portfolio.urlshortener.contracts.UrlCache;
 import io.portfolio.urlshortener.contracts.UrlCache.CacheResult;
 import io.portfolio.urlshortener.contracts.UrlCache.Hit;
 import io.portfolio.urlshortener.contracts.UrlCache.NegativeHit;
-import io.portfolio.urlshortener.sharding.ShardProperties;
 import io.portfolio.urlshortener.shortener.AliasConflictException;
 import io.portfolio.urlshortener.shortener.InfraUnavailableException;
 import io.portfolio.urlshortener.shortener.NotFoundException;
@@ -41,6 +40,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 
 @Service
 public class UrlService {
@@ -51,7 +53,7 @@ public class UrlService {
     static final long DEFAULT_RETRY_DELAY_MS = 50;
 
     public static final int DEFAULT_CODE_LENGTH = ShortCodeCodec.MIN_LENGTH;
-    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(UrlService.class);
+    private static final Logger log = LoggerFactory.getLogger(UrlService.class);
 
     private final SnowflakeIdGenerator idGenerator;
     private final UrlValidator validator;
@@ -60,12 +62,11 @@ public class UrlService {
     private final ShardRouter router;
     private final EventPublisher publisher;
     private final UrlCache urlCache;
-    private final ShardProperties shardProperties;
     private final String baseUrl;
     private final ShortCodeCodec shortCodes;
     private final long retryDelayMs;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public UrlService(SnowflakeIdGenerator idGenerator,
                       UrlValidator validator,
                       UrlRepository urlRepository,
@@ -73,22 +74,13 @@ public class UrlService {
                       ShardRouter router,
                       EventPublisher publisher,
                       ObjectProvider<UrlCache> urlCacheProvider,
-                      ObjectProvider<ShardProperties> shardPropertiesProvider,
                       @Value("${app.base-url:http://localhost:8080}") String baseUrl,
                       @Value("${app.shortener.code-length:7}") int codeLength) {
-        this.idGenerator = idGenerator;
-        this.validator = validator;
-        this.urlRepository = urlRepository;
-        this.idempotencyKeys = idempotencyKeys;
-        this.router = router;
-        this.publisher = publisher;
-        this.urlCache = urlCacheProvider != null ? urlCacheProvider.getIfAvailable() : null;
-        this.shardProperties = shardPropertiesProvider != null ? shardPropertiesProvider.getIfAvailable() : null;
-        this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
-        this.shortCodes = new ShortCodeCodec(codeLength);
-        this.retryDelayMs = DEFAULT_RETRY_DELAY_MS;
+        this(idGenerator, validator, urlRepository, idempotencyKeys, router, publisher,
+                urlCacheProvider.getIfAvailable(), baseUrl, codeLength, DEFAULT_RETRY_DELAY_MS);
     }
 
+    /** Manual wiring (tests): default code length, 1 ms stampede-retry delay. */
     public UrlService(SnowflakeIdGenerator idGenerator,
                       UrlValidator validator,
                       UrlRepository urlRepository,
@@ -98,9 +90,10 @@ public class UrlService {
                       UrlCache urlCache,
                       String baseUrl) {
         this(idGenerator, validator, urlRepository, idempotencyKeys, router, publisher,
-             urlCache, baseUrl, DEFAULT_CODE_LENGTH);
+                urlCache, baseUrl, DEFAULT_CODE_LENGTH);
     }
 
+    /** Manual wiring (tests): 1 ms stampede-retry delay. */
     public UrlService(SnowflakeIdGenerator idGenerator,
                       UrlValidator validator,
                       UrlRepository urlRepository,
@@ -110,6 +103,20 @@ public class UrlService {
                       UrlCache urlCache,
                       String baseUrl,
                       int codeLength) {
+        this(idGenerator, validator, urlRepository, idempotencyKeys, router, publisher,
+                urlCache, baseUrl, codeLength, 1);
+    }
+
+    private UrlService(SnowflakeIdGenerator idGenerator,
+                       UrlValidator validator,
+                       UrlRepository urlRepository,
+                       IdempotencyKeyRepository idempotencyKeys,
+                       ShardRouter router,
+                       EventPublisher publisher,
+                       UrlCache urlCache,
+                       String baseUrl,
+                       int codeLength,
+                       long retryDelayMs) {
         this.idGenerator = idGenerator;
         this.validator = validator;
         this.urlRepository = urlRepository;
@@ -117,10 +124,9 @@ public class UrlService {
         this.router = router;
         this.publisher = publisher;
         this.urlCache = urlCache;
-        this.shardProperties = null;
         this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
         this.shortCodes = new ShortCodeCodec(codeLength);
-        this.retryDelayMs = 1;
+        this.retryDelayMs = retryDelayMs;
     }
 
     public int getCodeLength() {
@@ -372,7 +378,7 @@ public class UrlService {
 
         List<Url> combined = new ArrayList<>();
         long total = 0;
-        for (String shard : shardNames()) {
+        for (String shard : router.shards()) {
             try {
                 Page<Url> shardPage = router.executeReadOnShard(shard,
                         () -> urlRepository.findAllByOrderByCreatedAtDesc(newestRows));
@@ -388,12 +394,6 @@ public class UrlService {
         int to = (int) Math.min(rowsNeeded, combined.size());
         List<UrlMetadataResponse> content = combined.subList(from, to).stream().map(this::toMetadataResponse).toList();
         return new PageImpl<>(content, pageable, total);
-    }
-
-    private List<String> shardNames() {
-        return (shardProperties != null && !shardProperties.shardNames().isEmpty())
-                ? shardProperties.shardNames()
-                : List.of("shard1");
     }
 
     /**

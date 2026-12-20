@@ -187,6 +187,11 @@ class HashRingShardRouterTest {
             org.assertj.core.api.Assertions.assertThat(route.mode()).isEqualTo(ShardContext.Mode.REPLICA);
         }
         org.assertj.core.api.Assertions.assertThat(ShardContext.current()).isEmpty();
+        org.assertj.core.api.Assertions.assertThat(twoShards.shards()).containsExactly("shard1", "shard2");
+        ShardContext.Route write = twoShards.executeWriteOnShard("shard2", () -> ShardContext.current().orElseThrow());
+        org.assertj.core.api.Assertions.assertThat(write).isEqualTo(new ShardContext.Route("shard2", ShardContext.Mode.PRIMARY));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> twoShards.executeWriteOnShard("shard9", () -> 1))
+                .isInstanceOf(IllegalArgumentException.class);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> twoShards.executeReadOnShard("shard9", () -> 1))
                 .isInstanceOf(IllegalArgumentException.class);
     }

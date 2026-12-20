@@ -3,6 +3,7 @@ package io.portfolio.urlshortener.ratelimit;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 
 /**
  * Disables Spring Boot servlet container auto-registration for RateLimitFilter
@@ -12,7 +13,7 @@ import org.springframework.context.annotation.Configuration;
 public class FilterRegistrationConfig {
 
     @Bean
-    @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(RateLimitFilter.class)
+    @ConditionalOnBean(RateLimitFilter.class)
     public FilterRegistrationBean<RateLimitFilter> disableRateLimitAutoRegistration(RateLimitFilter rateLimitFilter) {
         FilterRegistrationBean<RateLimitFilter> reg = new FilterRegistrationBean<>(rateLimitFilter);
         reg.setEnabled(false);

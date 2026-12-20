@@ -15,9 +15,9 @@ class ShortCodeCodecTest {
     private final ShortCodeCodec codec = new ShortCodeCodec(ShortCodeCodec.MIN_LENGTH);
 
     @Test
-    void everyIdBecomesExactlySevenBase62Characters() {
-        assertThat(codec.encode(0)).matches("[0-9a-zA-Z]{7}");
-        assertThat(codec.encode(MAX_ID)).matches("[0-9a-zA-Z]{7}");
+    void everyIdBecomesExactlySevenBase58Characters() {
+        assertThat(codec.encode(0)).matches("[123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz]{7}");
+        assertThat(codec.encode(MAX_ID)).matches("[123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz]{7}");
     }
 
     @Test

@@ -16,7 +16,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-class NoopPublisherBufferTest {
+class InProcessEventPublisherBufferTest {
 
     @Test
     @SuppressWarnings("unchecked")
@@ -33,9 +33,9 @@ class NoopPublisherBufferTest {
         when(clicks.getIfAvailable()).thenReturn(consumer);
         ObjectProvider<LinkEventConsumer> links = mock(ObjectProvider.class);
 
-        NoopPublisher publisher = new NoopPublisher(clicks, links);
+        InProcessEventPublisher publisher = new InProcessEventPublisher(clicks, links);
         int extra = 500;
-        for (int i = 0; i < NoopPublisher.MAX_BUFFERED_CLICKS + extra; i++) {
+        for (int i = 0; i < InProcessEventPublisher.MAX_BUFFERED_CLICKS + extra; i++) {
             publisher.publishClick(ClickEvent.of("abc1234", null, null, "r"));
         }
         // At most the two drain threads can each hold one event outside the buffer.
@@ -43,6 +43,6 @@ class NoopPublisherBufferTest {
 
         release.countDown();
         publisher.close();
-        assertThat(consumed.get() + publisher.droppedClicks()).isEqualTo(NoopPublisher.MAX_BUFFERED_CLICKS + extra);
+        assertThat(consumed.get() + publisher.droppedClicks()).isEqualTo(InProcessEventPublisher.MAX_BUFFERED_CLICKS + extra);
     }
 }

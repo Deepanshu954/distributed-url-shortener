@@ -12,6 +12,7 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.CannotCreateTransactionException;
 
+import java.util.List;
 import java.util.function.Supplier;
 
 /**
@@ -66,7 +67,15 @@ public class HashRingShardRouter implements ShardRouter {
 
     @Override
     public <T> T executeWrite(String key, Supplier<T> operation) {
-        String shard = ring.shardFor(key);
+        return writeOn(ring.shardFor(key), operation);
+    }
+
+    @Override
+    public <T> T executeWriteOnShard(String shard, Supplier<T> operation) {
+        return writeOn(requireKnownShard(shard), operation);
+    }
+
+    private <T> T writeOn(String shard, Supplier<T> operation) {
         ShardContext.set(shard, ShardContext.Mode.PRIMARY);
         try {
             CircuitBreaker breaker = circuitBreakerRegistry.circuitBreaker("shard-" + shard);
@@ -88,10 +97,14 @@ public class HashRingShardRouter implements ShardRouter {
 
     @Override
     public <T> T executeReadOnShard(String shard, Supplier<T> operation) {
+        return readOn(requireKnownShard(shard), operation);
+    }
+
+    private String requireKnownShard(String shard) {
         if (!ring.shards().contains(shard)) {
             throw new IllegalArgumentException("unknown shard: " + shard);
         }
-        return readOn(shard, operation);
+        return shard;
     }
 
     private <T> T readOn(String shard, Supplier<T> operation) {
@@ -126,6 +139,11 @@ public class HashRingShardRouter implements ShardRouter {
     @Override
     public String shardFor(String key) {
         return ring.shardFor(key);
+    }
+
+    @Override
+    public List<String> shards() {
+        return ring.shards();
     }
 
     private static boolean isConnectionFailure(RuntimeException e) {

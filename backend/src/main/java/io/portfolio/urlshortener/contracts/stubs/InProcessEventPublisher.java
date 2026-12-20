@@ -11,14 +11,19 @@ import org.springframework.stereotype.Component;
 import java.util.concurrent.*;
 
 /**
- * Asynchronous in-memory event publisher for native zero-docker execution.
- * Utilizes a non-blocking micro-batch buffer for high-throughput click ingestion,
- * decoupling the hot redirect path from analytical database writes.
+ * The {@link EventPublisher} used when Kafka is off (local runs, the free
+ * deployment): events are handled asynchronously inside this process by the
+ * same consumers Kafka would feed, so redirects never wait for analytics.
+ *
+ * <p>Clicks are buffered in a bounded queue and drained in batches of
+ * {@value #BATCH_SIZE} every 250 ms (or as soon as a batch is waiting); link
+ * events go to a single worker thread. {@code KafkaEventPublisher} replaces this
+ * bean when {@code app.kafka.enabled=true}.
  */
 @Component
-public class NoopPublisher implements EventPublisher {
-    private static final Logger log = LoggerFactory.getLogger(NoopPublisher.class);
-    private static final int BATCH_SIZE = 100;
+public class InProcessEventPublisher implements EventPublisher {
+    private static final Logger log = LoggerFactory.getLogger(InProcessEventPublisher.class);
+    static final int BATCH_SIZE = 100;
     /** Backlog cap: beyond this, clicks are dropped (and counted) instead of growing the heap. */
     static final int MAX_BUFFERED_CLICKS = 50_000;
 
@@ -42,7 +47,7 @@ public class NoopPublisher implements EventPublisher {
         return t;
     });
 
-    public NoopPublisher(
+    public InProcessEventPublisher(
             org.springframework.beans.factory.ObjectProvider<io.portfolio.urlshortener.events.ClickConsumer> clickConsumer,
             org.springframework.beans.factory.ObjectProvider<io.portfolio.urlshortener.events.LinkEventConsumer> linkEventConsumer) {
         this.clickConsumer = clickConsumer.getIfAvailable();

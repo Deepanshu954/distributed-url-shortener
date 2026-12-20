@@ -23,8 +23,8 @@ import java.util.function.LongSupplier;
  *
  * <ul>
  *   <li><b>Capacity:</b> 16 nodes × 256 IDs/second = 4,096 IDs/second cluster-wide.</li>
- *   <li><b>Why 40 bits:</b> 2^40 &lt; 62^7, so every ID maps one-to-one onto a
- *       7-character Base62 short code ({@link ShortCodeCodec}); the classic
+ *   <li><b>Why 40 bits:</b> 2^40 &lt; 58^7, so every ID maps one-to-one onto a
+ *       7-character Base58 short code ({@link ShortCodeCodec}); the classic
  *       64-bit layout would need 11 characters.</li>
  *   <li><b>Uniqueness without coordination:</b> node ids are disjoint
  *       ({@code NODE_ID}, validated 0–15) and the sequence is per node.</li>

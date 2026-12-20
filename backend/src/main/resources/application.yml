@@ -73,7 +73,14 @@ app:
   node-id: ${NODE_ID:1}
   base-url: ${APP_BASE_URL:http://localhost:8080}
   shortener:
-    code-length: ${CODE_LENGTH:7}  # 62^7 ≈ 3.5T codes: ~50% chance of a first collision only after ~2.2M links (5 chars: ~36K)
+    code-length: ${CODE_LENGTH:7}  # minimum 7: 58^7 ≈ 2.21T > 2^40 IDs; codes are a bijection of IDs, so they never collide
+  maintenance:
+    # Hourly purge of links expired for longer than the grace period and of
+    # idempotency keys past their 24 h window (ExpiredDataPurger).
+    enabled: ${MAINTENANCE_ENABLED:true}
+    expired-link-grace: ${EXPIRED_LINK_GRACE:P1D}
+    initial-delay: PT5M
+    interval: PT1H
   analytics-db:
     jdbc-url: ${ANALYTICS_DB_URL:jdbc:h2:mem:analytics;DB_CLOSE_DELAY=-1;MODE=PostgreSQL}
     username: ${ANALYTICS_DB_USER:sa}
