@@ -8,7 +8,7 @@
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3.5-brightgreen?logo=springboot)](https://spring.io/projects/spring-boot)
 [![React](https://img.shields.io/badge/React-18.3-blue?logo=react)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6-blue?logo=typescript)](https://www.typescriptlang.org/)
-[![Tests](https://img.shields.io/badge/Tests-262%20Backend%20%2B%2013%20Vitest%20Passed-emerald)](https://github.com/Deepanshu954/distributed-url-shortener)
+[![Tests](https://img.shields.io/badge/Tests-263%20Backend%20%2B%2013%20Vitest%20Passed-emerald)](https://github.com/Deepanshu954/distributed-url-shortener)
 
 **TinyScale** is an enterprise-grade, distributed URL shortening and real-time link analytics platform designed for extreme read throughput, high availability, and horizontal scalability. Built with a distributed systems architecture featuring **compact 40-bit Snowflake-style ID generation**, **Base62 compact encoding**, **Murmur3 Consistent Hashing with virtual nodes**, **Anti-Stampede Cache-Aside with Redis mutex locks**, and an **asynchronous click telemetry pipeline**.
 
@@ -174,7 +174,7 @@ Both the backend and frontend have comprehensive test suites ensuring zero regre
 ### Backend Test Suite (JUnit 5 + Mockito + Testcontainers + SpringBootTest)
 ```bash
 mvn test
-# Results: 262 Tests Run, 0 Failures, 0 Errors, 0 Skipped
+# Results: 263 Tests Run, 0 Failures, 0 Errors, 0 Skipped
 ```
 
 ### Frontend Test Suite (Vitest + React Testing Library + MSW)
