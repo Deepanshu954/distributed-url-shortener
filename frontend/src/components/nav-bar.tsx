@@ -8,7 +8,7 @@ export function NavBar() {
   return (
     <header className="sticky top-0 z-50 w-full border-b border-border/40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div className="container flex h-16 items-center justify-between px-4 sm:px-8 max-w-6xl mx-auto">
-        <Link to="/" className="flex items-center gap-2.5 font-extrabold text-xl tracking-tight transition-opacity hover:opacity-90">
+        <Link to="/" className="flex shrink-0 items-center gap-2.5 font-extrabold text-xl tracking-tight transition-opacity hover:opacity-90">
           <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-indigo-600 via-purple-600 to-pink-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/20">
             <Link2 className="h-5 w-5" />
           </div>
@@ -16,7 +16,7 @@ export function NavBar() {
             <span className="bg-gradient-to-r from-foreground to-muted-foreground bg-clip-text text-transparent">
               TinyScale
             </span>
-            <span className="text-[10px] text-muted-foreground font-mono uppercase tracking-wider -mt-1">
+            <span className="hidden sm:block text-[10px] text-muted-foreground font-mono uppercase tracking-wider -mt-1">
               Distributed Engine
             </span>
           </div>
@@ -29,9 +29,9 @@ export function NavBar() {
             asChild
             className="text-sm font-medium"
           >
-            <Link to="/">
-              <PlusCircle className="mr-1.5 h-4 w-4" />
-              Shorten
+            <Link to="/" aria-label="Shorten">
+              <PlusCircle className="sm:mr-1.5 h-4 w-4" />
+              <span className="hidden sm:inline">Shorten</span>
             </Link>
           </Button>
 
@@ -41,9 +41,9 @@ export function NavBar() {
             asChild
             className="text-sm font-medium"
           >
-            <Link to="/dashboard">
-              <LayoutDashboard className="mr-1.5 h-4 w-4" />
-              Dashboard
+            <Link to="/dashboard" aria-label="Dashboard">
+              <LayoutDashboard className="sm:mr-1.5 h-4 w-4" />
+              <span className="hidden sm:inline">Dashboard</span>
             </Link>
           </Button>
 
