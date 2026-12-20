@@ -2,10 +2,23 @@
 # One click: https://render.com/deploy?repo=https://github.com/Deepanshu954/distributed-url-shortener
 # (or Render dashboard → New → Blueprint → pick this repo). No credit card needed.
 #
-# Runs the Spring Boot API in native mode (H2 + Caffeine + async thread-pool
-# analytics), so no external DB/Redis/Kafka accounts are required.
-# Note: H2 is in-memory, so links reset when the free instance sleeps/restarts.
+# Free-tier layout: the Spring Boot API with in-memory H2 databases (one shard,
+# plus analytics), async in-process analytics instead of Kafka, and a free Render
+# Key Value (Redis-compatible) instance for the redirect cache and the
+# distributed token-bucket rate limiter. No external accounts are needed.
+# Note: H2 is in-memory, so links reset when the instance restarts or redeploys;
+# the free Key Value instance is not persisted either (it only holds cache and
+# rate-limit state, which rebuild themselves).
 services:
+  - type: keyvalue
+    name: tinyscale-cache
+    plan: free
+    region: singapore
+    # A cache: evict the least recently used keys when the 25 MB is full.
+    maxmemoryPolicy: allkeys-lru
+    # Empty list: reachable only from services in this workspace's private network.
+    ipAllowList: []
+
   - type: web
     name: tinyscale-api
     runtime: docker
@@ -43,6 +56,16 @@ services:
         # Render's edge appends the caller's address as the last X-Forwarded-For
         # entry and keeps whatever the caller sent to its left, so trust only that one.
         value: "1"
+      - key: REDIS_HOST
+        fromService:
+          type: keyvalue
+          name: tinyscale-cache
+          property: host
+      - key: REDIS_PORT
+        fromService:
+          type: keyvalue
+          name: tinyscale-cache
+          property: port
       - key: RATELIMIT_LOCAL_FALLBACK
-        # No Redis on this plan: enforce limits in memory instead of returning 503.
+        # If Redis is unreachable, enforce limits in memory instead of returning 503.
         value: "true"
