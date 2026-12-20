@@ -30,7 +30,7 @@ class ConsumersTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         clickConsumer = new ClickConsumer(rawClickRepo, statsRepo);
-        linkConsumer = new LinkEventConsumer(rawLinkRepo, statsRepo, urlCache);
+        linkConsumer = new LinkEventConsumer(rawLinkRepo, statsRepo);
     }
 
     @Test
@@ -73,7 +73,7 @@ class ConsumersTest {
         linkConsumer.consume(event);
 
         verify(rawLinkRepo).insertIgnore(event.eventId(), event.timestamp());
-        verify(urlCache).evict("short3");
+        verifyNoInteractions(urlCache); // UrlService writes the cache through, not the consumer
     }
 
     @Test
@@ -84,6 +84,6 @@ class ConsumersTest {
         linkConsumer.consume(event);
 
         verify(rawLinkRepo).insertIgnore(event.eventId(), event.timestamp());
-        verify(urlCache).evict("short4");
+        verifyNoInteractions(urlCache);
     }
 }
