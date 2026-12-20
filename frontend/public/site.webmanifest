@@ -1,0 +1,14 @@
+{
+  "name": "TinyScale — Distributed URL Shortener",
+  "short_name": "TinyScale",
+  "description": "Distributed URL shortener with real-time link analytics.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b0b12",
+  "theme_color": "#863bff",
+  "icons": [
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

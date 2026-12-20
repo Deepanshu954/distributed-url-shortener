@@ -15,10 +15,17 @@ services:
     dockerContext: ./backend
     healthCheckPath: /actuator/health/liveness
     autoDeploy: true
+    # Redeploy only for backend changes: every deploy restarts the instance and
+    # wipes its in-memory links, so frontend/docs/CI commits must not trigger one.
+    buildFilter:
+      paths:
+        - backend/**
     envVars:
       - key: JAVA_OPTS
-        # Free instances have 512 MB RAM: smaller heap than the Dockerfile default.
-        value: -XX:+UseSerialGC -Xss512k -Xmx300m -XX:MaxMetaspaceSize=150m
+        # Free instances: 512 MB RAM and a small CPU share. Smaller heap than the
+        # Dockerfile default; C1-only JIT (TieredStopAtLevel=1) cut measured cold
+        # start at 0.1 CPU from ~229 s to ~126 s.
+        value: -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k -Xmx300m -XX:MaxMetaspaceSize=150m
       - key: PORT
         value: "8080"
       - key: APP_BASE_URL

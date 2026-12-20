@@ -1,0 +1,8 @@
+# TinyScale API host. Short links (/{code}) are plain 302 redirects and may be
+# followed; the API, docs and operational endpoints should not be indexed.
+User-agent: *
+Disallow: /api/
+Disallow: /actuator/
+Disallow: /swagger-ui/
+Disallow: /v3/api-docs
+Allow: /

@@ -31,7 +31,7 @@ export default function App() {
               <p className="flex items-center justify-center gap-2 flex-wrap text-xs">
                 <span>TinyScale Distributed Engine</span>
                 <span>•</span>
-                <span>Snowflake 64-bit Sequencer</span>
+                <span>40-bit Snowflake IDs</span>
                 <span>•</span>
                 <span>Murmur3 Consistent Hash Ring</span>
                 <span>•</span>

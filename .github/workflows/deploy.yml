@@ -40,6 +40,9 @@ jobs:
           # Defaults to the free Render API from render.yaml. Override with the repo
           # variable VITE_API_BASE_URL (Settings → Secrets and variables → Actions → Variables).
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://tinyscale-api.onrender.com' }}
+          # Public URL of this site, for canonical/Open Graph tags, robots.txt and sitemap.xml.
+          # Set the repo variable VITE_SITE_URL if Pages serves a custom domain (e.g. https://deepanshu954.me/).
+          VITE_SITE_URL: ${{ vars.VITE_SITE_URL }}
         run: |
           cd frontend
           npm run build
