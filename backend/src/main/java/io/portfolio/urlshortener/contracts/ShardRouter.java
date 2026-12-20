@@ -26,4 +26,14 @@ public interface ShardRouter {
 
     /** Name of the shard that owns {@code key} (for metrics/tests). */
     String shardFor(String key);
+
+    /**
+     * Runs a read on the shard with this name (replica first, same fallback as
+     * {@link #executeRead}), for scatter-gather queries that must visit every
+     * shard. Unlike {@code executeRead}, the argument is a shard name, not a
+     * routing key: it is not hashed onto the ring.
+     *
+     * @throws IllegalArgumentException if no shard has this name
+     */
+    <T> T executeReadOnShard(String shard, Supplier<T> operation);
 }

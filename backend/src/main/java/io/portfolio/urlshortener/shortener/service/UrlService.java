@@ -29,6 +29,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
@@ -311,7 +312,7 @@ public class UrlService {
             Url url = urlRepository.findByShortCode(shortCode)
                     .orElseThrow(() -> new NotFoundException(shortCode));
 
-            if (url.getManageToken() != null && !url.getManageToken().equals(manageToken)) {
+            if (!tokenMatches(url.getManageToken(), manageToken)) {
                 throw new UnauthorizedException("invalid or missing manage token for this link");
             }
 
@@ -340,7 +341,7 @@ public class UrlService {
             Url url = urlRepository.findByShortCode(shortCode)
                     .orElseThrow(() -> new NotFoundException(shortCode));
 
-            if (url.getManageToken() != null && !url.getManageToken().equals(manageToken)) {
+            if (!tokenMatches(url.getManageToken(), manageToken)) {
                 throw new UnauthorizedException("invalid or missing manage token for this link");
             }
 
@@ -355,33 +356,47 @@ public class UrlService {
         publisher.publishLinkEvent(LinkEvent.of(LinkEvent.Type.DELETED, shortCode, null, requestId));
     }
 
+    /** Deepest row a scatter-gather page may reach: every shard reads this many rows. */
+    static final int MAX_SCATTER_ROWS = 10_000;
+
     /**
-     * Scatter-gather query across all configured shards to return recent links globally.
+     * Newest links across all shards (scatter-gather). Each shard returns its own
+     * newest {@code offset + size} rows; merging those and slicing gives the exact
+     * global page, because any row on the page is within the first
+     * {@code offset + size} of its own shard. A shard that cannot be read is
+     * skipped, so the dashboard degrades instead of failing.
      */
     public Page<UrlMetadataResponse> listRecent(Pageable pageable) {
-        List<String> shards = (shardProperties != null && !shardProperties.shardNames().isEmpty())
-                ? shardProperties.shardNames()
-                : List.of("shard1");
+        long rowsNeeded = pageable.getOffset() + pageable.getPageSize();
+        if (rowsNeeded > MAX_SCATTER_ROWS) {
+            throw new ValidationException("page is too deep; at most " + MAX_SCATTER_ROWS + " links can be listed");
+        }
+        Pageable newestRows = PageRequest.of(0, (int) rowsNeeded);
 
         List<Url> combined = new ArrayList<>();
-        for (String shard : shards) {
+        long total = 0;
+        for (String shard : shardNames()) {
             try {
-                Page<Url> shardPage = router.executeRead(shard, () -> urlRepository.findAllByOrderByCreatedAtDesc(pageable));
+                Page<Url> shardPage = router.executeReadOnShard(shard,
+                        () -> urlRepository.findAllByOrderByCreatedAtDesc(newestRows));
                 combined.addAll(shardPage.getContent());
-            } catch (Exception ignored) {
-                // Ignore shard read failure gracefully during scatter
+                total += shardPage.getTotalElements();
+            } catch (RuntimeException e) {
+                log.warn("listRecent: skipping shard {} ({})", shard, e.toString());
             }
         }
 
         combined.sort(Comparator.comparing(Url::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())));
+        int from = (int) Math.min(pageable.getOffset(), combined.size());
+        int to = (int) Math.min(rowsNeeded, combined.size());
+        List<UrlMetadataResponse> content = combined.subList(from, to).stream().map(this::toMetadataResponse).toList();
+        return new PageImpl<>(content, pageable, total);
+    }
 
-        int start = (int) pageable.getOffset();
-        int end = Math.min(start + pageable.getPageSize(), combined.size());
-        List<UrlMetadataResponse> pageContent = (start <= combined.size())
-                ? combined.subList(start, end).stream().map(this::toMetadataResponse).toList()
-                : List.of();
-
-        return new PageImpl<>(pageContent, pageable, combined.size());
+    private List<String> shardNames() {
+        return (shardProperties != null && !shardProperties.shardNames().isEmpty())
+                ? shardProperties.shardNames()
+                : List.of("shard1");
     }
 
     private Optional<UrlResponse> findReplay(String idempotencyKey, Instant now) {
@@ -430,6 +445,16 @@ public class UrlService {
 
     private String shortUrlFor(String shortCode) {
         return baseUrl + "/" + shortCode;
+    }
+
+    /** Constant-time check, so response timing reveals nothing about the stored token. */
+    public static boolean tokenMatches(String stored, String presented) {
+        if (stored == null) {
+            return true; // links created before manage tokens existed
+        }
+        return presented != null && java.security.MessageDigest.isEqual(
+                stored.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                presented.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     private static boolean hasText(String s) {

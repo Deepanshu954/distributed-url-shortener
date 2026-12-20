@@ -175,4 +175,19 @@ class HashRingShardRouterTest {
             return false;
         }
     }
+
+    @Test
+    void readOnShardTargetsTheNamedShardWithoutHashingIt() {
+        HashRingShardRouter twoShards = new HashRingShardRouter(
+                new ConsistentHashRing(List.of("shard1", "shard2"), 150), registry,
+                io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry.ofDefaults());
+        for (String shard : List.of("shard1", "shard2")) {
+            ShardContext.Route route = twoShards.executeReadOnShard(shard, () -> ShardContext.current().orElseThrow());
+            org.assertj.core.api.Assertions.assertThat(route.shard()).isEqualTo(shard);
+            org.assertj.core.api.Assertions.assertThat(route.mode()).isEqualTo(ShardContext.Mode.REPLICA);
+        }
+        org.assertj.core.api.Assertions.assertThat(ShardContext.current()).isEmpty();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> twoShards.executeReadOnShard("shard9", () -> 1))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

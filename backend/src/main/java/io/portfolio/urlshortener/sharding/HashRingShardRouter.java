@@ -83,7 +83,18 @@ public class HashRingShardRouter implements ShardRouter {
 
     @Override
     public <T> T executeRead(String key, Supplier<T> operation) {
-        String shard = ring.shardFor(key);
+        return readOn(ring.shardFor(key), operation);
+    }
+
+    @Override
+    public <T> T executeReadOnShard(String shard, Supplier<T> operation) {
+        if (!ring.shards().contains(shard)) {
+            throw new IllegalArgumentException("unknown shard: " + shard);
+        }
+        return readOn(shard, operation);
+    }
+
+    private <T> T readOn(String shard, Supplier<T> operation) {
         CircuitBreaker breaker = circuitBreakerRegistry.circuitBreaker("shard-" + shard);
         try {
             ShardContext.set(shard, ShardContext.Mode.REPLICA);

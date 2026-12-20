@@ -8,7 +8,7 @@
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3.5-brightgreen?logo=springboot)](https://spring.io/projects/spring-boot)
 [![React](https://img.shields.io/badge/React-18.3-blue?logo=react)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6-blue?logo=typescript)](https://www.typescriptlang.org/)
-[![Tests](https://img.shields.io/badge/Tests-239%20Backend%20%2B%206%20Vitest%20Passed-emerald)](https://github.com/Deepanshu954/distributed-url-shortener)
+[![Tests](https://img.shields.io/badge/Tests-262%20Backend%20%2B%2013%20Vitest%20Passed-emerald)](https://github.com/Deepanshu954/distributed-url-shortener)
 
 **TinyScale** is an enterprise-grade, distributed URL shortening and real-time link analytics platform designed for extreme read throughput, high availability, and horizontal scalability. Built with a distributed systems architecture featuring **compact 40-bit Snowflake-style ID generation**, **Base62 compact encoding**, **Murmur3 Consistent Hashing with virtual nodes**, **Anti-Stampede Cache-Aside with Redis mutex locks**, and an **asynchronous click telemetry pipeline**.
 
@@ -80,25 +80,22 @@ Runs the complete stack — nginx load balancer, 2 app nodes, 2 sharded Postgres
    ```
    Re-run the same command to deploy updates. Config: [`docker/docker-compose.prod.yml`](docker/docker-compose.prod.yml), [`docker/caddy/Caddyfile`](docker/caddy/Caddyfile).
 
-**Single free-tier instance instead:** [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Deepanshu954/distributed-url-shortener) — [`render.yaml`](render.yaml) deploys only the API to Render's free plan (no DB/Redis/Kafka; in-memory H2 with local rate limiting, so data resets when the instance sleeps).
-
-**Keep-alive:** [`.github/workflows/keep-alive.yml`](.github/workflows/keep-alive.yml) pings the free Render API every 5 minutes so it doesn't sleep (best-effort GitHub schedule).
-
-**Frontend on GitHub Pages:** set the repository variable `VITE_API_BASE_URL` to your API URL; the Pages workflow builds against it.
+**Single free-tier instance instead:** [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Deepanshu954/distributed-url-shortener) — see the live demo section below.
 
 ---
 
-## ☁️ Zero-Cost ($0) Cloud Deployment
+## ☁️ Live Demo — $0, no credit card
 
-The entire architecture is designed to run completely free without any credit card:
-
-| Service | Free Provider | Specs |
+| Part | Where | How |
 | :--- | :--- | :--- |
-| **Frontend Web App** | [Vercel](https://vercel.com) / [GitHub Pages](https://pages.github.com) | Global Edge CDN, SSL, Unlimited |
-| **Backend API** | [Render](https://render.com) / [Fly.io](https://fly.io) | Free Web Service (512MB RAM) |
-| **Database** | [Neon.tech](https://neon.tech) | Serverless PostgreSQL (0.5 GB free) |
-| **Distributed Cache** | [Upstash Redis](https://upstash.com) | Serverless Redis (10K ops/day free) |
-| **Analytics Stream** | [Upstash Kafka](https://upstash.com) or Async Threadpool | Free Tier or Internal ThreadPool ($0) |
+| **Website** | https://deepanshu954.me | GitHub Pages, built and deployed by [`deploy.yml`](.github/workflows/deploy.yml) on every push to `master` |
+| **API** | https://tinyscale-api.onrender.com ([Swagger](https://tinyscale-api.onrender.com/swagger-ui/index.html)) | Render free web service (Docker, 512 MB), defined in [`render.yaml`](render.yaml) |
+| **Cache + rate limiter** | Render free Key Value (Redis-compatible) | Same Blueprint; private network only |
+| **Databases** | In-memory H2 (links shard + analytics) | Flyway migrations at startup; data resets on restart |
+| **Analytics pipeline** | In-process async thread pool | Kafka is off on the free plan; same consumer code path |
+| **Keep-alive** | [`keep-alive.yml`](.github/workflows/keep-alive.yml) | Pings the API every minute, 24/7 (each run lasts ~6 h; the next is always queued) |
+
+The free layout runs one shard, so sharding and Kafka are switched off there (`SHARDING_ENABLED=false`, `KAFKA_ENABLED=false`); the full topology runs with Docker Compose. If the API is ever asleep, the website shows "waking up" and retries instead of failing.
 
 ---
 
@@ -177,13 +174,13 @@ Both the backend and frontend have comprehensive test suites ensuring zero regre
 ### Backend Test Suite (JUnit 5 + Mockito + Testcontainers + SpringBootTest)
 ```bash
 mvn test
-# Results: 239 Tests Run, 0 Failures, 0 Errors, 0 Skipped (100% Passing)
+# Results: 262 Tests Run, 0 Failures, 0 Errors, 0 Skipped
 ```
 
 ### Frontend Test Suite (Vitest + React Testing Library + MSW)
 ```bash
 cd frontend && npm test -- --run
-# Results: 6 Tests Run, 6 Passed (100% Passing)
+# Results: 13 Tests Run, 13 Passed
 ```
 
 ### High-Concurrency Benchmark

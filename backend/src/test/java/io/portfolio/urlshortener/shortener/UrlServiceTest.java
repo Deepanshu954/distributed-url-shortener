@@ -29,6 +29,7 @@ import org.springframework.dao.QueryTimeoutException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 
@@ -385,5 +386,77 @@ class UrlServiceTest {
         verify(urlCache).unlock("abc123");
         verify(urlCache, never()).putNegative(anyString());
         verify(publisher, never()).publishClick(any());
+    }
+
+    // --- scatter-gather listing ---------------------------------------------
+
+    @Test
+    void listRecentMergesShardsIntoExactGlobalPages() {
+        java.util.Map<String, List<Url>> rows = java.util.Map.of(
+                "shard1", List.of(linkAt("a10", 10), linkAt("a8", 8), linkAt("a6", 6), linkAt("a4", 4)),
+                "shard2", List.of(linkAt("b9", 9), linkAt("b7", 7), linkAt("b5", 5), linkAt("b3", 3)));
+        String[] current = new String[1];
+        when(router.executeReadOnShard(anyString(), any())).thenAnswer(inv -> {
+            current[0] = inv.getArgument(0);
+            return ((Supplier<?>) inv.getArgument(1)).get();
+        });
+        when(urlRepository.findAllByOrderByCreatedAtDesc(any())).thenAnswer(inv -> {
+            org.springframework.data.domain.Pageable p = inv.getArgument(0);
+            List<Url> all = rows.get(current[0]);
+            return new org.springframework.data.domain.PageImpl<>(
+                    all.subList(0, Math.min(p.getPageSize(), all.size())), p, all.size());
+        });
+        UrlService sharded = serviceWithShards("shard1", "shard2");
+
+        assertThat(codes(sharded.listRecent(org.springframework.data.domain.PageRequest.of(0, 3)))).containsExactly("a10", "b9", "a8");
+        assertThat(codes(sharded.listRecent(org.springframework.data.domain.PageRequest.of(1, 3)))).containsExactly("b7", "a6", "b5");
+        var last = sharded.listRecent(org.springframework.data.domain.PageRequest.of(2, 3));
+        assertThat(codes(last)).containsExactly("a4", "b3");
+        assertThat(last.getTotalElements()).isEqualTo(8);
+    }
+
+    @Test
+    void listRecentSkipsAnUnreadableShard() {
+        when(router.executeReadOnShard(anyString(), any())).thenAnswer(inv -> {
+            if ("shard2".equals(inv.getArgument(0))) throw new IllegalStateException("shard2 down");
+            return new org.springframework.data.domain.PageImpl<>(List.of(linkAt("a1", 1)));
+        });
+        assertThat(codes(serviceWithShards("shard1", "shard2").listRecent(org.springframework.data.domain.PageRequest.of(0, 5))))
+                .containsExactly("a1");
+    }
+
+    @Test
+    void listRecentRejectsPagesBeyondTheScatterLimit() {
+        assertThatThrownBy(() -> service.listRecent(org.springframework.data.domain.PageRequest.of(200, 100)))
+                .isInstanceOf(ValidationException.class);
+    }
+
+    @Test
+    void manageTokenComparison() {
+        assertThat(UrlService.tokenMatches("abc", "abc")).isTrue();
+        assertThat(UrlService.tokenMatches("abc", "abd")).isFalse();
+        assertThat(UrlService.tokenMatches("abc", null)).isFalse();
+        assertThat(UrlService.tokenMatches(null, null)).isTrue();
+    }
+
+    private static Url linkAt(String code, long epochSecond) {
+        return new Url(epochSecond, code, LONG_URL, null, "t", Instant.ofEpochSecond(epochSecond), null, false);
+    }
+
+    private static List<String> codes(org.springframework.data.domain.Page<io.portfolio.urlshortener.shortener.dto.UrlMetadataResponse> page) {
+        return page.getContent().stream().map(io.portfolio.urlshortener.shortener.dto.UrlMetadataResponse::shortCode).toList();
+    }
+
+    @SuppressWarnings("unchecked")
+    private UrlService serviceWithShards(String... names) {
+        var props = new io.portfolio.urlshortener.sharding.ShardProperties(true, 150,
+                java.util.Arrays.stream(names).map(n -> new io.portfolio.urlshortener.sharding.ShardProperties.Shard(n, null, null)).toList());
+        org.springframework.beans.factory.ObjectProvider<io.portfolio.urlshortener.sharding.ShardProperties> shardProvider =
+                org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class);
+        when(shardProvider.getIfAvailable()).thenReturn(props);
+        org.springframework.beans.factory.ObjectProvider<UrlCache> cacheProvider =
+                org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class);
+        return new UrlService(new SnowflakeIdGenerator(1), new UrlValidator(), urlRepository, idempotencyKeys,
+                router, publisher, cacheProvider, shardProvider, BASE_URL, 7);
     }
 }

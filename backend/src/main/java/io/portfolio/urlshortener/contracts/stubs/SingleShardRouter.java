@@ -24,6 +24,11 @@ public class SingleShardRouter implements ShardRouter {
     }
 
     @Override
+    public <T> T executeReadOnShard(String shard, Supplier<T> operation) {
+        return operation.get();
+    }
+
+    @Override
     public String shardFor(String key) {
         return "shard1";
     }
