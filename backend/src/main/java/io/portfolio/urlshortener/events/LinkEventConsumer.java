@@ -4,7 +4,6 @@ import io.portfolio.urlshortener.analytics.entity.LinkStats;
 import io.portfolio.urlshortener.analytics.repository.LinkStatsRepository;
 import io.portfolio.urlshortener.analytics.repository.RawLinkEventRepository;
 import io.portfolio.urlshortener.contracts.LinkEvent;
-import io.portfolio.urlshortener.contracts.UrlCache;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -17,14 +16,11 @@ public class LinkEventConsumer {
 
     private final RawLinkEventRepository rawLinkEventRepository;
     private final LinkStatsRepository linkStatsRepository;
-    private final UrlCache urlCache;
 
     public LinkEventConsumer(RawLinkEventRepository rawLinkEventRepository,
-                             LinkStatsRepository linkStatsRepository,
-                             UrlCache urlCache) {
+                             LinkStatsRepository linkStatsRepository) {
         this.rawLinkEventRepository = rawLinkEventRepository;
         this.linkStatsRepository = linkStatsRepository;
-        this.urlCache = urlCache;
     }
 
     @KafkaListener(topics = "link-events", groupId = "link-index", autoStartup = "${app.kafka.enabled:false}")
@@ -47,12 +43,10 @@ public class LinkEventConsumer {
                     }
                 }
             }
-            case DELETED -> {
-                if (urlCache != null) urlCache.evict(event.shortCode());
-            }
-            case UPDATED -> {
-                if (urlCache != null) urlCache.evict(event.shortCode());
-            }
+            // The cache is not touched here: UrlService writes it through right after
+            // the write. Evicting later (asynchronously) would send the next redirect
+            // to a replica that may not have the write yet.
+            case UPDATED, DELETED -> log.debug("Link {}: {}", event.type(), event.shortCode());
         }
     }
 }
