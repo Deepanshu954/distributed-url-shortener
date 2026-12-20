@@ -282,9 +282,10 @@ class UrlServiceTest {
     }
 
     @Test
-    void createEvictsCacheToClearAnyPreCreationNegativeCache() {
+    void createWritesThroughToTheCacheSoTheFirstRedirectSkipsTheReplica() {
         var result = service.create(request(LONG_URL), null, REQUEST_ID, null);
-        verify(urlCache).evict(result.url().shortCode());
+        verify(urlCache).put(eq(result.url().shortCode()), eq(LONG_URL), any(Duration.class));
+        verify(urlCache, never()).evict(anyString());
     }
 
     @Test
@@ -296,9 +297,9 @@ class UrlServiceTest {
         assertThatThrownBy(() -> service.update("code1", "https://newdestination.com", null, "wrong-token", REQUEST_ID))
                 .isInstanceOf(UnauthorizedException.class);
 
-        // Correct token -> succeeds and evicts cache
+        // Correct token -> succeeds and caches the new destination
         service.update("code1", "https://newdestination.com", null, "secret-token", REQUEST_ID);
-        verify(urlCache).evict("code1");
+        verify(urlCache).put(eq("code1"), eq("https://newdestination.com"), any(Duration.class));
     }
 
     @Test
@@ -310,9 +311,9 @@ class UrlServiceTest {
         assertThatThrownBy(() -> service.delete("code1", "wrong-token", REQUEST_ID))
                 .isInstanceOf(UnauthorizedException.class);
 
-        // Correct token -> succeeds and evicts cache
+        // Correct token -> succeeds and caches "not found" (a lagging replica may still have it)
         service.delete("code1", "secret-token", REQUEST_ID);
-        verify(urlCache).evict("code1");
+        verify(urlCache).putNegative("code1");
     }
 
     // --- resolve & redirect tests ---

@@ -197,9 +197,7 @@ public class UrlService {
             }
         }
 
-        if (urlCache != null) {
-            urlCache.evict(shortCode);
-        }
+        cacheAfterWrite(url);
 
         log.info("Shortened URL minted: code={}, length={}, id={}, custom={}", shortCode, shortCode.length(), url.getId(), custom);
         publisher.publishLinkEvent(LinkEvent.of(LinkEvent.Type.CREATED, shortCode, userId, requestId));
@@ -325,9 +323,7 @@ public class UrlService {
             return urlRepository.save(url);
         });
 
-        if (urlCache != null) {
-            urlCache.evict(shortCode);
-        }
+        cacheAfterWrite(updated);
 
         publisher.publishLinkEvent(LinkEvent.of(LinkEvent.Type.UPDATED, shortCode, null, requestId));
         return toMetadataResponse(updated);
@@ -350,7 +346,8 @@ public class UrlService {
         });
 
         if (urlCache != null) {
-            urlCache.evict(shortCode);
+            // Not evict: a lagging replica could still serve the deleted link.
+            urlCache.putNegative(shortCode);
         }
 
         publisher.publishLinkEvent(LinkEvent.of(LinkEvent.Type.DELETED, shortCode, null, requestId));
@@ -397,6 +394,24 @@ public class UrlService {
         return (shardProperties != null && !shardProperties.shardNames().isEmpty())
                 ? shardProperties.shardNames()
                 : List.of("shard1");
+    }
+
+    /**
+     * Write-through after a create or update. Evicting instead would send the
+     * next redirect to a replica, which may not have the write yet: it would
+     * cache a 404 for a new link, or the old destination of an updated one.
+     * Overwriting also clears any "not found" entry cached before creation.
+     */
+    private void cacheAfterWrite(Url url) {
+        if (urlCache == null) {
+            return;
+        }
+        Instant now = Instant.now();
+        if (url.isExpired(now)) {
+            urlCache.putNegative(url.getShortCode());
+        } else {
+            urlCache.put(url.getShortCode(), url.getLongUrl(), cacheTtl(url, now));
+        }
     }
 
     private Optional<UrlResponse> findReplay(String idempotencyKey, Instant now) {
