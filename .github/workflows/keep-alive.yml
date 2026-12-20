@@ -1,35 +1,53 @@
 name: Keep Render API Awake
 
 # Render's free plan sleeps a service after 15 minutes without traffic, and the
-# next visitor waits ~1 minute for it to wake. Pinging every 5 minutes keeps it
-# awake. GitHub runs schedules on a best-effort basis (runs can start late), and
-# pauses them after 60 days without repository activity.
+# next visitor then waits 1-2 minutes for it to wake. GitHub can't schedule more
+# often than every 5 minutes and often starts scheduled runs late, so instead
+# each run stays up for almost 6 hours (the job limit) and pings every minute.
+# The hourly schedule keeps one replacement run queued (see concurrency), which
+# starts as soon as the current one ends, so there is no gap between them.
+# GitHub pauses schedules after 60 days without repository activity; re-enable
+# the workflow from the Actions tab if that happens.
 
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "17 * * * *"
   workflow_dispatch: {}
 
 permissions: {}
 
 concurrency:
   group: keep-alive
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 358
     steps:
-      - name: Ping health endpoint
+      - name: Ping the API every minute
         env:
           # Same API URL the frontend uses; override with the repo variable.
           API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://tinyscale-api.onrender.com' }}
+          RUN_MINUTES: "350"
+          INTERVAL_SECONDS: "60"
         run: |
           url="${API_BASE_URL%/}/actuator/health/liveness"
-          # A sleeping instance can take ~60 s to wake, so allow retries and a long timeout.
-          curl --fail --silent --show-error --max-time 90 \
-               --retry 3 --retry-delay 10 --retry-all-errors \
-               "$url"
-          echo
-          echo "Pinged $url"
+          end=$((SECONDS + RUN_MINUTES * 60))
+          ok=0; failed=0
+          echo "Pinging $url every ${INTERVAL_SECONDS}s for ${RUN_MINUTES} minutes"
+          while [ "$SECONDS" -lt "$end" ]; do
+            # A sleeping instance answers 502 until it is up; keep going, the next
+            # pings land once it has woken.
+            if status=$(curl --silent --show-error --output /dev/null --max-time 90 \
+                             --write-out '%{http_code} in %{time_total}s' --fail "$url" 2>&1); then
+              ok=$((ok + 1))
+            else
+              failed=$((failed + 1))
+              echo "::warning::ping failed: $status"
+            fi
+            echo "$(date -u +%H:%M:%S) $status"
+            sleep "$INTERVAL_SECONDS"
+          done
+          echo "Done: $ok ok, $failed failed"
+          [ "$ok" -gt 0 ]
