@@ -40,11 +40,9 @@ services:
       - key: RATELIMIT_ENABLED
         value: "true"
       - key: CLIENT_IP_TRUSTED_PROXIES
-        # Render's edge appends the caller's address to X-Forwarded-For and sets a
-        # per-proxy X-Real-IP, so take the client from the right of X-Forwarded-For.
+        # Render's edge appends the caller's address as the last X-Forwarded-For
+        # entry and keeps whatever the caller sent to its left, so trust only that one.
         value: "1"
-      - key: LOGGING_LEVEL_IO_PORTFOLIO_URLSHORTENER_RATELIMIT_CLIENTIPRESOLVER
-        value: DEBUG
       - key: RATELIMIT_LOCAL_FALLBACK
         # No Redis on this plan: enforce limits in memory instead of returning 503.
         value: "true"
