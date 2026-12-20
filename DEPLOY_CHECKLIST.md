@@ -10,12 +10,10 @@ Final result:
 
 ---
 
-## ☐ 1. Give Claude GitHub access (5 min). Do this first.
-The fixes are committed in the cloud session but couldn't be pushed (HTTP 403).
-1. Open https://claude.ai/connect-github and connect your GitHub account.
-2. On the same page, install the **Claude GitHub App** on `Deepanshu954/distributed-url-shortener`.
-3. Tell Claude "access fixed". Claude pushes branch `claude/inspiring-pascal-610uwp`.
-4. Merge that branch into `master` on GitHub (the server setup deploys from `master`).
+## ☐ 1. Merge the branch into `master` (2 min)
+GitHub access works now, and all changes are pushed to branch `claude/inspiring-pascal-610uwp`.
+On GitHub, open a pull request from that branch into `master` and merge it
+(or ask Claude to open the PR). The server setup deploys from `master`.
 
 ## ☐ 2. Claim GitHub Student Pack offers (15 min)
 At https://education.github.com/pack (check the current amounts there):
