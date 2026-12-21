@@ -6,7 +6,7 @@ x-app-common: &app-common
     dockerfile: Dockerfile
   environment: &app-env
     SPRING_PROFILES_ACTIVE: docker
-    RATELIMIT_ENABLED: "true"
+    RATELIMIT_ENABLED: "${RATELIMIT_ENABLED:-true}"  # RATELIMIT_ENABLED=false for load tests
     # Track B: real consistent-hash router + per-shard datasources.
     # JDBC URLs default to the compose hostnames in application.yml.
     SHARDING_ENABLED: "true"

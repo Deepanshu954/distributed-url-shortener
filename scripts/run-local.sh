@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # TinyScale Distributed URL Shortener - Zero-Docker Local Startup Script
-# Boots Backend (Spring Boot + In-Memory H2/Caffeine) and Frontend (Vite + React)
+# Boots Backend (Spring Boot + in-memory H2) and Frontend (Vite + React)
 # ==============================================================================
 
 set -eo pipefail
