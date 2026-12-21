@@ -6,8 +6,8 @@
 [![Release](https://img.shields.io/github/v/release/Deepanshu954/distributed-url-shortener?color=purple&logo=github)](https://github.com/Deepanshu954/distributed-url-shortener/releases/tag/v2.0.0)
 [![Java](https://img.shields.io/badge/Java-17%2B%20%7C%2021%2B%20%7C%2025-orange?logo=openjdk)](https://openjdk.org/)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3.5-brightgreen?logo=springboot)](https://spring.io/projects/spring-boot)
-[![React](https://img.shields.io/badge/React-18.3-blue?logo=react)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.6-blue?logo=typescript)](https://www.typescriptlang.org/)
+[![React](https://img.shields.io/badge/React-19.2-blue?logo=react)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-6.0-blue?logo=typescript)](https://www.typescriptlang.org/)
 [![Tests](https://img.shields.io/badge/Tests-262%20Backend%20%2B%2014%20Vitest%20Passed-emerald)](https://github.com/Deepanshu954/distributed-url-shortener)
 
 **TinyScale** is an enterprise-grade, distributed URL shortening and real-time link analytics platform designed for extreme read throughput, high availability, and horizontal scalability. Built with a distributed systems architecture featuring **compact 40-bit Snowflake-style ID generation**, **readable 7-character Base58 codes**, **Murmur3 Consistent Hashing with virtual nodes**, **Anti-Stampede Cache-Aside with Redis mutex locks**, and an **asynchronous click telemetry pipeline**.
@@ -40,7 +40,7 @@ Zero friction: Runs **100% natively without Docker** for local development, depl
    - Per-client token buckets in one atomic Redis Lua script (writes 10/min, redirects 100/min), with proxy-aware client-IP resolution, a circuit breaker, and an in-memory fallback (`RATELIMIT_LOCAL_FALLBACK=true`) when Redis is unreachable.
 
 6. **Full-Featured Modern Web Dashboard**
-   - React 18, TypeScript, Tailwind CSS, TanStack Query and Recharts; route-level code splitting keeps the first load small.
+   - React 19, TypeScript, Tailwind CSS, TanStack Query and Recharts; route-level code splitting keeps the first load small.
    - Client-side QR codes with PNG export, click counts and last referrer per link, editing and deletion with the link's manage token.
    - Retries with a "waking up" notice while the free API cold-starts.
 
@@ -186,10 +186,12 @@ Spring `Page` JSON, newest first, merged across shards (`size` ≤ 100, at most 
  
 Both the backend and frontend have comprehensive test suites ensuring zero regressions and enterprise security:
 
-### Backend Test Suite (JUnit 5 + Mockito + Testcontainers + SpringBootTest)
+### Backend Test Suite (JUnit 5 + Mockito + SpringBootTest)
 ```bash
 mvn test
 # Results: 262 Tests Run, 0 Failures, 0 Errors, 0 Skipped
+mvn test -Pdocker-tests   # adds the Testcontainers suites (needs Docker)
+mvn test -Pchaos-tests    # opt-in chaos suites; not part of the default build or CI
 ```
 
 ### Frontend Test Suite (Vitest + React Testing Library + MSW)
@@ -198,13 +200,18 @@ cd frontend && npm test -- --run
 # Results: 14 Tests Run, 14 Passed
 ```
 
-### High-Concurrency Benchmark
+### Load Testing
 ```bash
+# Turn the rate limiter off, otherwise it returns 429s by design
+RATELIMIT_ENABLED=false docker compose -f docker/docker-compose.yml up -d --build
+
+# Redirects at a constant arrival rate; reports p95 latency and the error rate
+k6 run -e BASE_URL=http://localhost -e RATE=200 -e DURATION=5m -e LINKS=50 scripts/load-tests/k6-redirect.js
+
+# Older end-to-end script: mints links, measures 302 latency (p50/p95/p99) and click aggregation
 bash scripts/load-tests/benchmark.sh
-# Results: Snowflake links minted, 302 redirect latency (p50/p95/p99) and click aggregation
-# Run with RATELIMIT_ENABLED=false to measure raw throughput (otherwise the limiter returns 429s by design)
-# Real-time async click telemetry aggregated seamlessly
 ```
+No load-test results are published yet; the k6 thresholds (p95 < 250 ms, < 1% errors) are targets.
 
 ### Production Bundle Build
 ```bash
@@ -234,7 +241,7 @@ distributed-url-shortener/
 │   │   ├── db/migration/                  # Flyway: shard (V1 links, V2 purge indexes) and analytics
 │   │   └── lua/token_bucket.lua           # Atomic rate-limit script
 │   └── Dockerfile                         # Multi-stage image; JVM flags via JAVA_OPTS
-├── frontend/                              # React 18 + Vite + TypeScript SPA
+├── frontend/                              # React 19 + Vite + TypeScript SPA
 │   └── src/{pages,components,hooks,lib,test}
 ├── docker/                                # Compose cluster: nginx, 2 apps, sharded Postgres + replicas,
 │                                          # Redis, Kafka, Prometheus, Grafana; prod override with Caddy
