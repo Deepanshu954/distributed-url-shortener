@@ -39,6 +39,11 @@ describe('Frontend Integration Tests', () => {
   });
 
   it('Dashboard renders links table and click activity', async () => {
+    // The dashboard lists the links created in this browser.
+    localStorage.setItem('my_shortened_links', JSON.stringify([{
+      shortCode: 'link1', shortUrl: 'http://localhost:8080/link1', longUrl: 'https://example.com/1',
+      createdAt: '2023-01-01T00:00:00Z', expiresAt: null, manageToken: 'tok-link1',
+    }]));
     renderWithProviders(<App />, { route: '/dashboard' });
 
     await waitFor(() => {

@@ -14,6 +14,7 @@ import java.time.Instant;
 
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -39,8 +40,7 @@ class StatsControllerTest {
                 .andExpect(jsonPath("$.lastReferrer").value("https://google.com"));
 
         mockMvc.perform(get("/api/urls/mycode/stats"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.clickCount").value(5));
+                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -52,5 +52,11 @@ class StatsControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.clickCount").value(0))
                 .andExpect(jsonPath("$.shortCode").value("newcode"));
+    }
+
+    @Test
+    void clickIngestionEndpointIsGone() throws Exception {
+        mockMvc.perform(post("/api/links/mycode/stats/click"))
+                .andExpect(status().isNotFound());
     }
 }

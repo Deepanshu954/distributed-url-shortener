@@ -2,7 +2,11 @@ package io.portfolio.urlshortener.analytics.repository;
 
 import io.portfolio.urlshortener.analytics.entity.RawLinkEvent;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -20,4 +24,10 @@ public interface RawLinkEventRepository extends JpaRepository<RawLinkEvent, UUID
             return 0;
         }
     }
+
+    /** Bulk-deletes dedup records older than {@code cutoff} (beyond any redelivery). */
+    @Modifying
+    @Transactional("analyticsTransactionManager")
+    @Query("delete from RawLinkEvent e where e.createdAt < :cutoff")
+    int deleteCreatedBefore(@Param("cutoff") Instant cutoff);
 }

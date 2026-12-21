@@ -1,0 +1,35 @@
+package io.portfolio.urlshortener.shortener;
+
+import io.portfolio.urlshortener.shortener.controller.UrlController;
+import io.portfolio.urlshortener.shortener.service.UrlService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** By default nobody can list other people's links. */
+@WebMvcTest(controllers = UrlController.class)
+@AutoConfigureMockMvc(addFilters = false)
+class UrlListingDisabledTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockBean
+    private UrlService urlService;
+
+    @Test
+    void listingIsOffByDefault() throws Exception {
+        mockMvc.perform(get("/api/links?page=0&size=10"))
+                .andExpect(status().isNotFound());
+        verify(urlService, never()).listRecent(any());
+    }
+}

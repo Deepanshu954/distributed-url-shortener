@@ -1,24 +1,6 @@
 import { http, HttpResponse } from 'msw';
 
 export const handlers = [
-  http.get('*/api/links', () => {
-    return HttpResponse.json({
-      content: [
-        {
-          shortCode: 'link1',
-          shortUrl: 'http://localhost:8080/link1',
-          longUrl: 'https://example.com/1',
-          createdAt: '2023-01-01T00:00:00Z',
-          expiresAt: null,
-        },
-      ],
-      number: 0,
-      size: 20,
-      totalElements: 1,
-      totalPages: 1,
-    });
-  }),
-
   http.post('*/api/links', async ({ request }) => {
     const body = (await request.json()) as { longUrl: string; customAlias?: string };
     if (body.longUrl === 'https://ratelimit.com') {
@@ -35,6 +17,7 @@ export const handlers = [
         longUrl: body.longUrl,
         createdAt: '2026-01-01T00:00:00Z',
         expiresAt: null,
+        manageToken: 'tok-' + shortCode,
       },
       { status: 201 }
     );
@@ -64,7 +47,11 @@ export const handlers = [
     });
   }),
 
-  http.delete('*/api/links/:code', () => {
+  http.delete('*/api/links/:code', ({ request }) => {
+    // Like the server: deleting needs the token returned at creation.
+    if (!request.headers.get('X-Manage-Token')) {
+      return HttpResponse.json({ error: 'invalid or missing manage token' }, { status: 403 });
+    }
     return new HttpResponse(null, { status: 204 });
   }),
 

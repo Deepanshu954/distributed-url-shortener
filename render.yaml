@@ -66,6 +66,9 @@ services:
           type: keyvalue
           name: tinyscale-cache
           property: port
+      - key: ACTUATOR_EXPOSURE
+        # Public host: only liveness/readiness and build info; no metrics or breaker states.
+        value: health,info
       - key: RATELIMIT_LOCAL_FALLBACK
         # If Redis is unreachable, enforce limits in memory instead of returning 503.
         value: "true"
