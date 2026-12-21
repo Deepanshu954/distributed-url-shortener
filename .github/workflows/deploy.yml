@@ -15,8 +15,6 @@ concurrency:
 
 jobs:
   build-and-deploy:
-    env:
-      HAS_EXTRA_SITE: ${{ secrets.EXTRA_SITE_TOKEN != '' && secrets.EXTRA_SITE_REPO != '' }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -48,38 +46,6 @@ jobs:
         run: |
           cd frontend
           npm run build
-
-      # Optional extra site, built from another repository into a sub-path of this one.
-      # Runs only when the secrets EXTRA_SITE_REPO (owner/name), EXTRA_SITE_PATH (sub-path)
-      # and EXTRA_SITE_TOKEN (read-only Contents token) are set. Secrets are masked in logs.
-      - name: Check out extra site
-        if: env.HAS_EXTRA_SITE == 'true'
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ secrets.EXTRA_SITE_REPO }}
-          token: ${{ secrets.EXTRA_SITE_TOKEN }}
-          path: extra-site
-          persist-credentials: false
-
-      - name: Setup Node.js for extra site
-        if: env.HAS_EXTRA_SITE == 'true'
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Build extra site
-        if: env.HAS_EXTRA_SITE == 'true'
-        env:
-          EXTRA_SITE_PATH: ${{ secrets.EXTRA_SITE_PATH }}
-        run: |
-          case "$EXTRA_SITE_PATH" in
-            ''|*[!a-z0-9-]*) echo "::error::EXTRA_SITE_PATH must be lowercase letters, digits or dashes"; exit 1 ;;
-          esac
-          cd extra-site
-          npm ci
-          npm run build
-          rm -rf "../frontend/dist/$EXTRA_SITE_PATH"
-          cp -r dist "../frontend/dist/$EXTRA_SITE_PATH"
 
       - name: Setup Pages
         uses: actions/configure-pages@v4
