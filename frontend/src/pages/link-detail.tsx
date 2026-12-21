@@ -1,5 +1,5 @@
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { useLink, useDeleteLink, useUpdateLink } from '@/hooks/use-links';
+import { useLink, useDeleteLink, useUpdateLink, manageErrorMessage } from '@/hooks/use-links';
 import { useLinkStats } from '@/hooks/use-stats';
 import { StatsChart } from '@/components/stats-chart';
 import { Button } from '@/components/ui/button';
@@ -100,7 +100,7 @@ export default function LinkDetail() {
           toast.success('Link deleted');
           navigate('/dashboard');
         },
-        onError: () => toast.error('Failed to delete link'),
+        onError: (err) => toast.error(manageErrorMessage(err, 'Failed to delete link')),
       });
     }
   };
@@ -112,7 +112,7 @@ export default function LinkDetail() {
         onSuccess: () => toast.success('Destination URL updated'),
         onError: (err: unknown) => {
           const error = err as { response?: { data?: { error?: string } } };
-          toast.error(error.response?.data?.error || 'Failed to update link');
+          toast.error(manageErrorMessage(err, error.response?.data?.error || 'Failed to update link'));
         },
       }
     );

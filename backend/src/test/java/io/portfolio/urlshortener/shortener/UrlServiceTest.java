@@ -105,6 +105,11 @@ class UrlServiceTest {
         ArgumentCaptor<Url> saved = ArgumentCaptor.forClass(Url.class);
         verify(urlRepository).save(saved.capture());
         assertThat(new ShortCodeCodec(UrlService.DEFAULT_CODE_LENGTH).encode(saved.getValue().getId())).isEqualTo(result.url().shortCode());
+        // Only the hash is stored; the plain token is returned once.
+        assertThat(saved.getValue().getManageToken())
+                .isEqualTo(UrlService.hashToken(result.url().manageToken()))
+                .hasSize(64)
+                .isNotEqualTo(result.url().manageToken());
         assertThat(saved.getValue().isCustomAlias()).isFalse();
 
         ArgumentCaptor<LinkEvent> event = ArgumentCaptor.forClass(LinkEvent.class);
@@ -227,6 +232,7 @@ class UrlServiceTest {
 
         assertThat(result.replayed()).isTrue();
         assertThat(result.url().shortCode()).isEqualTo("abc123");
+        assertThat(result.url().manageToken()).isNull(); // only its hash is stored
         verify(urlRepository, never()).save(any());
         verify(publisher, never()).publishLinkEvent(any());
     }
@@ -438,6 +444,16 @@ class UrlServiceTest {
         assertThat(UrlService.tokenMatches("abc", "abd")).isFalse();
         assertThat(UrlService.tokenMatches("abc", null)).isFalse();
         assertThat(UrlService.tokenMatches(null, null)).isTrue();
+    }
+
+    @Test
+    void hashedManageTokensMatchOnlyTheOriginalToken() {
+        String stored = UrlService.hashToken("secret-token");
+        assertThat(stored).hasSize(64).matches("[0-9a-f]{64}");
+        assertThat(UrlService.tokenMatches(stored, "secret-token")).isTrue();
+        assertThat(UrlService.tokenMatches(stored, stored)).isFalse(); // the hash itself is not a token
+        assertThat(UrlService.tokenMatches(stored, "other")).isFalse();
+        assertThat(UrlService.tokenMatches(stored, null)).isFalse();
     }
 
     private static Url linkAt(String code, long epochSecond) {

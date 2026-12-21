@@ -8,17 +8,12 @@ export interface LinkItem {
   createdAt: string;
   expiresAt: string | null;
   customAlias?: boolean;
+  /** Returned once, on creation. Kept only in this browser; needed to edit or delete. */
+  manageToken?: string | null;
 }
 
-export interface LinksPage {
-  content: LinkItem[];
-  number: number;
-  size: number;
-  totalElements: number;
-  totalPages: number;
-}
-
-// Local history helper for instant guest persistence
+// The links created in this browser, with their manage tokens. There are no
+// accounts, and the server does not list other people's links.
 export const getLocalLinks = (): LinkItem[] => {
   try {
     return JSON.parse(localStorage.getItem('my_shortened_links') || '[]');
@@ -30,7 +25,10 @@ export const getLocalLinks = (): LinkItem[] => {
 export const saveLocalLink = (link: LinkItem) => {
   try {
     const list = getLocalLinks();
-    const updated = [link, ...list.filter((l) => l.shortCode !== link.shortCode)].slice(0, 100);
+    const previous = list.find((l) => l.shortCode === link.shortCode);
+    // Responses after creation carry no token: keep the one saved at creation.
+    const merged = { ...link, manageToken: link.manageToken ?? previous?.manageToken ?? null };
+    const updated = [merged, ...list.filter((l) => l.shortCode !== link.shortCode)].slice(0, 100);
     localStorage.setItem('my_shortened_links', JSON.stringify(updated));
   } catch (err) {
     console.error('Failed to save to localStorage', err);
@@ -46,14 +44,16 @@ export const removeLocalLink = (code: string) => {
   }
 };
 
-export const useLinks = (page: number = 0, size: number = 20) => {
-  return useQuery({
-    queryKey: ['links', page, size],
-    queryFn: async () => {
-      const { data } = await api.get<LinksPage>(`/api/links?page=${page}&size=${size}`);
-      return data;
-    },
-  });
+/** Error text for edit/delete failures; 403 means this browser lacks the link's token. */
+export const manageErrorMessage = (err: unknown, fallback: string): string => {
+  const status = (err as { response?: { status?: number } }).response?.status;
+  return status === 403 ? 'Only the browser that created this link can change it' : fallback;
+};
+
+/** X-Manage-Token header for a link created in this browser, if any. */
+export const manageHeaders = (code: string): Record<string, string> => {
+  const token = getLocalLinks().find((l) => l.shortCode === code)?.manageToken;
+  return token ? { 'X-Manage-Token': token } : {};
 };
 
 export const useLink = (code: string) => {
@@ -106,7 +106,7 @@ export const useUpdateLink = () => {
       ttlSeconds?: number;
       expiresAt?: string;
     }) => {
-      const { data } = await api.put<LinkItem>(`/api/links/${code}`, payload);
+      const { data } = await api.put<LinkItem>(`/api/links/${code}`, payload, { headers: manageHeaders(code) });
       saveLocalLink(data);
       return data;
     },
@@ -122,7 +122,7 @@ export const useDeleteLink = () => {
 
   return useMutation({
     mutationFn: async (code: string) => {
-      await api.delete(`/api/links/${code}`);
+      await api.delete(`/api/links/${code}`, { headers: manageHeaders(code) });
       removeLocalLink(code);
     },
     onSuccess: (_, code) => {

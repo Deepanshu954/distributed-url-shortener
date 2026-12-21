@@ -8,7 +8,7 @@
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3.5-brightgreen?logo=springboot)](https://spring.io/projects/spring-boot)
 [![React](https://img.shields.io/badge/React-19.2-blue?logo=react)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.0-blue?logo=typescript)](https://www.typescriptlang.org/)
-[![Tests](https://img.shields.io/badge/Tests-262%20Backend%20%2B%2014%20Vitest%20Passed-emerald)](https://github.com/Deepanshu954/distributed-url-shortener)
+[![Tests](https://img.shields.io/badge/Tests-267%20Backend%20%2B%2016%20Vitest%20Passed-emerald)](https://github.com/Deepanshu954/distributed-url-shortener)
 
 **TinyScale** is an enterprise-grade, distributed URL shortening and real-time link analytics platform designed for extreme read throughput, high availability, and horizontal scalability. Built with a distributed systems architecture featuring **compact 40-bit Snowflake-style ID generation**, **readable 7-character Base58 codes**, **Murmur3 Consistent Hashing with virtual nodes**, **Anti-Stampede Cache-Aside with Redis mutex locks**, and an **asynchronous click telemetry pipeline**.
 
@@ -130,7 +130,7 @@ Idempotency-Key: <optional, e.g. a UUID>
   "manageToken": "6f1c…"
 }
 ```
-Keep `manageToken`: it is returned only once and is required to update or delete the link.
+Keep `manageToken`: it is returned only once (an idempotent replay omits it) and is required to update or delete the link. The server stores only its SHA-256 hash. The web app keeps each link's token in the browser that created it.
 Errors: `400` invalid URL/alias, `409` alias taken, `429` rate limited (with `Retry-After`).
 
 ### 2. Follow a short URL (redirect)
@@ -174,11 +174,14 @@ GET /api/links/{shortCode}/stats
 }
 ```
 
-### 7. Recent links (all shards)
+### 7. Recent links (all shards, off by default)
 ```http
 GET /api/links?page=0&size=20
 ```
-Spring `Page` JSON, newest first, merged across shards (`size` ≤ 100, at most 10,000 rows deep).
+Spring `Page` JSON, newest first, merged across shards (`size` ≤ 100, at most 10,000 rows deep). It lists every user's links, so it answers `404` unless `PUBLIC_LISTING_ENABLED=true`.
+
+### Operations
+`/actuator/health` (with `/liveness` and `/readiness`) and `/actuator/info` are always exposed. Docker Compose also exposes `prometheus`, `metrics` and `circuitbreakers` for Prometheus. The public deployment sets `ACTUATOR_EXPOSURE=health,info`. Health component details are hidden unless `HEALTH_SHOW_DETAILS=always`.
 
 ---
 
@@ -189,7 +192,7 @@ Both the backend and frontend have comprehensive test suites ensuring zero regre
 ### Backend Test Suite (JUnit 5 + Mockito + SpringBootTest)
 ```bash
 mvn test
-# Results: 262 Tests Run, 0 Failures, 0 Errors, 0 Skipped
+# Results: 267 Tests Run, 0 Failures, 0 Errors, 0 Skipped
 mvn test -Pdocker-tests   # adds the Testcontainers suites (needs Docker)
 mvn test -Pchaos-tests    # opt-in chaos suites; not part of the default build or CI
 ```
@@ -197,7 +200,7 @@ mvn test -Pchaos-tests    # opt-in chaos suites; not part of the default build o
 ### Frontend Test Suite (Vitest + React Testing Library + MSW)
 ```bash
 cd frontend && npm test -- --run
-# Results: 14 Tests Run, 14 Passed
+# Results: 16 Tests Run, 16 Passed
 ```
 
 ### Load Testing

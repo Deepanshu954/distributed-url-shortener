@@ -35,7 +35,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(controllers = UrlController.class)
+@WebMvcTest(controllers = UrlController.class, properties = "app.public-listing.enabled=true")
 @AutoConfigureMockMvc(addFilters = false)
 class UrlControllerTest {
 
@@ -63,11 +63,11 @@ class UrlControllerTest {
                 .andExpect(jsonPath("$.longUrl").value(LONG_URL))
                 .andExpect(jsonPath("$.manageToken").value("tok123"));
 
-        // Also test /api/urls path
+        // The /api/urls aliases are gone: they bypassed the write rate limiter.
         mockMvc.perform(post("/api/urls")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"longUrl\":\"" + LONG_URL + "\"}"))
-                .andExpect(status().isCreated());
+                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -129,8 +129,7 @@ class UrlControllerTest {
                 .andExpect(jsonPath("$.customAlias").value(false));
 
         mockMvc.perform(get("/api/urls/abc123"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.shortCode").value("abc123"));
+                .andExpect(status().isNotFound());
     }
 
     @Test

@@ -23,16 +23,13 @@ import java.util.regex.Pattern;
  *
  * <p><b>Routing table</b> (first match wins):
  * <ul>
- *   <li>{@code /api/auth/**} → limiter {@code auth}</li>
  *   <li>{@code /api/links**} with write method → limiter {@code write}</li>
  *   <li>Single-segment {@code /{code}} with {@code GET} → limiter {@code redirect}
  *       (excludes any api/actuator/swagger prefix)</li>
  *   <li>everything else → not rate limited</li>
  * </ul>
  *
- * <p><b>Subject</b>: authenticated principal ({@code user:<name>}) if the
- * Spring Security context carries a non-anonymous authentication, else
- * {@code ip:<addr>}, where {@link ClientIpResolver} picks {@code addr} from the
+ * <p><b>Subject</b>: {@code ip:<addr>} (there are no user accounts), where {@link ClientIpResolver} picks {@code addr} from the
  * proxy headers it is configured to trust.
  *
  * <p><b>Bucket key</b>: {@code rl:{<subject>}:<limiter>} — the hash-tag braces

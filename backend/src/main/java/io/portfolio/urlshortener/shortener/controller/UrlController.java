@@ -1,10 +1,12 @@
 package io.portfolio.urlshortener.shortener.controller;
 
+import io.portfolio.urlshortener.shortener.NotFoundException;
 import io.portfolio.urlshortener.shortener.dto.CreateUrlRequest;
 import io.portfolio.urlshortener.shortener.dto.UpdateUrlRequest;
 import io.portfolio.urlshortener.shortener.dto.UrlMetadataResponse;
 import io.portfolio.urlshortener.shortener.dto.UrlResponse;
 import io.portfolio.urlshortener.shortener.service.UrlService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -21,15 +23,19 @@ public class UrlController {
 
     private final UrlService urlService;
 
-    public UrlController(UrlService urlService) {
+    private final boolean publicListing;
+
+    public UrlController(UrlService urlService,
+                         @Value("${app.public-listing.enabled:false}") boolean publicListing) {
         this.urlService = urlService;
+        this.publicListing = publicListing;
     }
 
     /**
-     * Create short link endpoint. Supports both /api/links and /api/urls.
+     * Create short link endpoint.
      * Dynamically adapts the returned shortUrl to the caller's hostname/domain (LAN IP or public host).
      */
-    @PostMapping({"/api/links", "/api/urls"})
+    @PostMapping("/api/links")
     public ResponseEntity<UrlResponse> create(
             @RequestBody CreateUrlRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
@@ -50,7 +56,7 @@ public class UrlController {
     /**
      * Metadata retrieval endpoint.
      */
-    @GetMapping({"/api/links/{shortCode}", "/api/urls/{shortCode}"})
+    @GetMapping("/api/links/{shortCode}")
     public UrlMetadataResponse get(
             @PathVariable String shortCode,
             HttpServletRequest httpRequest) {
@@ -85,7 +91,7 @@ public class UrlController {
     /**
      * Update link destination or expiry. Requires X-Manage-Token header for authorization.
      */
-    @PutMapping({"/api/links/{shortCode}", "/api/urls/{shortCode}"})
+    @PutMapping("/api/links/{shortCode}")
     public UrlMetadataResponse update(
             @PathVariable String shortCode,
             @RequestBody UpdateUrlRequest request,
@@ -101,7 +107,7 @@ public class UrlController {
     /**
      * Delete link. Requires X-Manage-Token header for authorization.
      */
-    @DeleteMapping({"/api/links/{shortCode}", "/api/urls/{shortCode}"})
+    @DeleteMapping("/api/links/{shortCode}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(
             @PathVariable String shortCode,
@@ -112,12 +118,18 @@ public class UrlController {
     }
 
     /**
-     * List recent links (scatter-gather across shards).
+     * List recent links of every user (scatter-gather across shards). Off unless
+     * {@code app.public-listing.enabled=true}: with no accounts, a public list would
+     * expose everyone's destinations and undo unguessable codes. Clients keep their
+     * own links (and manage tokens) instead.
      */
-    @GetMapping({"/api/links", "/api/urls"})
+    @GetMapping("/api/links")
     public Page<UrlMetadataResponse> listRecent(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
+        if (!publicListing) {
+            throw new NotFoundException("link listing");
+        }
         int safePage = Math.max(0, page);
         int safeSize = Math.min(Math.max(size, 1), 100);
         return urlService.listRecent(PageRequest.of(safePage, safeSize));

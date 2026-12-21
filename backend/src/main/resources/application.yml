@@ -49,12 +49,15 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,prometheus,metrics,circuitbreakers
+        # Prometheus scrapes /actuator/prometheus inside Docker Compose. Public
+        # deployments set ACTUATOR_EXPOSURE=health,info (see render.yaml).
+        include: ${ACTUATOR_EXPOSURE:health,info,prometheus,metrics,circuitbreakers}
   endpoint:
     health:
       probes:
         enabled: true
-      show-details: always
+      # Component details (database, Redis, breakers) only when asked for.
+      show-details: ${HEALTH_SHOW_DETAILS:never}
   health:
     redis:
       enabled: ${REDIS_HEALTH_ENABLED:false}
@@ -72,13 +75,19 @@ app:
     enabled: ${KAFKA_ENABLED:false}
   node-id: ${NODE_ID:1}
   base-url: ${APP_BASE_URL:http://localhost:8080}
+  public-listing:
+    # GET /api/links lists everyone's links. Off by default: with no accounts it
+    # would expose every destination. Demo environments can turn it on.
+    enabled: ${PUBLIC_LISTING_ENABLED:false}
   shortener:
     code-length: ${CODE_LENGTH:7}  # minimum 7: 58^7 ≈ 2.21T > 2^40 IDs; codes are a bijection of IDs, so they never collide
   maintenance:
-    # Hourly purge of links expired for longer than the grace period and of
-    # idempotency keys past their 24 h window (ExpiredDataPurger).
+    # Hourly purge of links expired for longer than the grace period, of
+    # idempotency keys past their 24 h window (ExpiredDataPurger), and of the
+    # analytics dedup ledgers past their retention (LedgerPurger).
     enabled: ${MAINTENANCE_ENABLED:true}
     expired-link-grace: ${EXPIRED_LINK_GRACE:P1D}
+    ledger-retention: ${LEDGER_RETENTION:P7D}
     initial-delay: PT5M
     interval: PT1H
   analytics-db:

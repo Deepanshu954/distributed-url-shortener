@@ -50,6 +50,7 @@ public class UrlService {
     static final Duration IDEMPOTENCY_WINDOW = Duration.ofHours(24);
     static final Duration MAX_CACHE_TTL = Duration.ofHours(24);
     static final int NON_HOLDER_RETRIES = 3;
+    static final int HASHED_TOKEN_LENGTH = 64;
     static final long DEFAULT_RETRY_DELAY_MS = 50;
 
     public static final int DEFAULT_CODE_LENGTH = ShortCodeCodec.MIN_LENGTH;
@@ -177,7 +178,7 @@ public class UrlService {
                 shortCode = shortCodes.encode(id);
             }
 
-            Url finalUrl = new Url(id, shortCode, request.longUrl(), userId, manageToken, now, expiresAt, custom);
+            Url finalUrl = new Url(id, shortCode, request.longUrl(), userId, hashToken(manageToken), now, expiresAt, custom);
             url = finalUrl;
             try {
                 router.executeWrite(shortCode, () -> urlRepository.save(finalUrl));
@@ -207,7 +208,7 @@ public class UrlService {
 
         log.info("Shortened URL minted: code={}, length={}, id={}, custom={}", shortCode, shortCode.length(), url.getId(), custom);
         publisher.publishLinkEvent(LinkEvent.of(LinkEvent.Type.CREATED, shortCode, userId, requestId));
-        return new CreationResult(toResponse(url), false);
+        return new CreationResult(toResponse(url, manageToken), false);
     }
 
     /**
@@ -419,7 +420,7 @@ public class UrlService {
         return router.executeRead(idempotencyKey, () -> idempotencyKeys.findById(idempotencyKey))
                 .filter(k -> k.getCreatedAt().isAfter(windowStart))
                 .flatMap(k -> router.executeRead(k.getShortCode(), () -> urlRepository.findByShortCode(k.getShortCode())))
-                .map(this::toResponse);
+                .map(url -> toResponse(url, null));
     }
 
     private Instant resolveExpiry(CreateUrlRequest request, Instant now) {
@@ -448,9 +449,13 @@ public class UrlService {
         return Duration.ofMillis((long) (base.toMillis() * jitter));
     }
 
-    private UrlResponse toResponse(Url url) {
+    /**
+     * Only the creating response carries the manage token: the database keeps its
+     * SHA-256 hash, so an idempotent replay cannot return it (manageToken is null).
+     */
+    private UrlResponse toResponse(Url url, String plainManageToken) {
         return new UrlResponse(url.getShortCode(), shortUrlFor(url.getShortCode()),
-                url.getLongUrl(), url.getExpiresAt(), url.getManageToken());
+                url.getLongUrl(), url.getExpiresAt(), plainManageToken);
     }
 
     private UrlMetadataResponse toMetadataResponse(Url url) {
@@ -462,14 +467,33 @@ public class UrlService {
         return baseUrl + "/" + shortCode;
     }
 
-    /** Constant-time check, so response timing reveals nothing about the stored token. */
+    /** Manage tokens are stored like passwords: lowercase hex SHA-256 (64 characters). */
+    public static String hashToken(String token) {
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(token.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(digest);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is required by every JVM", e);
+        }
+    }
+
+    /**
+     * Constant-time check, so response timing reveals nothing about the stored token.
+     * Stored values of 64 characters are hashes; shorter ones are plain tokens written
+     * before hashing was introduced (32 hex characters), still accepted.
+     */
     public static boolean tokenMatches(String stored, String presented) {
         if (stored == null) {
             return true; // links created before manage tokens existed
         }
-        return presented != null && java.security.MessageDigest.isEqual(
+        if (presented == null) {
+            return false;
+        }
+        String expected = stored.length() == HASHED_TOKEN_LENGTH ? hashToken(presented) : presented;
+        return java.security.MessageDigest.isEqual(
                 stored.getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                presented.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                expected.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     private static boolean hasText(String s) {

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useLinks, useDeleteLink, getLocalLinks, type LinkItem } from '@/hooks/use-links';
+import { useQuery } from '@tanstack/react-query';
+import { useDeleteLink, getLocalLinks, manageErrorMessage, type LinkItem } from '@/hooks/use-links';
 import { useLinkStats } from '@/hooks/use-stats';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
@@ -9,7 +10,7 @@ import { Copy, Trash2, ExternalLink, Check, BarChart3 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getDirectShortUrl } from '@/lib/short-url';
 
-function LinkRow({ item, isLocal }: { item: LinkItem; isLocal?: boolean }) {
+function LinkRow({ item }: { item: LinkItem }) {
   const { data: stats } = useLinkStats(item.shortCode);
   const deleteMutation = useDeleteLink();
   const [copied, setCopied] = useState(false);
@@ -30,7 +31,7 @@ function LinkRow({ item, isLocal }: { item: LinkItem; isLocal?: boolean }) {
     if (confirm(`Are you sure you want to delete /${item.shortCode}?`)) {
       deleteMutation.mutate(item.shortCode, {
         onSuccess: () => toast.success('Link deleted successfully'),
-        onError: () => toast.error('Failed to delete link'),
+        onError: (err) => toast.error(manageErrorMessage(err, 'Failed to delete link')),
       });
     }
   };
@@ -40,11 +41,6 @@ function LinkRow({ item, isLocal }: { item: LinkItem; isLocal?: boolean }) {
       <TableCell className="font-medium">
         <div className="flex items-center gap-2">
           <span className="font-mono text-primary font-bold">{item.shortCode}</span>
-          {isLocal && (
-            <span className="text-[10px] bg-indigo-500/10 text-indigo-500 font-semibold px-1.5 py-0.5 rounded border border-indigo-500/20">
-              Mine
-            </span>
-          )}
           <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-foreground" onClick={handleCopy}>
             {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3 w-3" />}
           </Button>
@@ -94,27 +90,8 @@ function LinkRow({ item, isLocal }: { item: LinkItem; isLocal?: boolean }) {
 }
 
 export function LinkTable() {
-  const [page, setPage] = useState(0);
-  const { data, isLoading } = useLinks(page, 20);
-  const localLinks = getLocalLinks();
-
-  if (isLoading) {
-    return (
-      <div className="space-y-3">
-        <Skeleton className="h-10 w-full rounded-md" />
-        <Skeleton className="h-16 w-full rounded-md" />
-        <Skeleton className="h-16 w-full rounded-md" />
-      </div>
-    );
-  }
-
-  // Combine server items and local links without duplicate short codes
-  const serverItems = data?.content || [];
-  const localCodes = new Set(localLinks.map((l) => l.shortCode));
-  const combinedItems = [
-    ...localLinks,
-    ...serverItems.filter((s) => !localCodes.has(s.shortCode)),
-  ];
+  // useDeleteLink invalidates ['links']; re-render on that by reading through a query.
+  const { data: items = [] } = useQuery({ queryKey: ['links', 'local'], queryFn: () => getLocalLinks() });
 
   return (
     <div className="space-y-4">
@@ -130,7 +107,7 @@ export function LinkTable() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {combinedItems.length === 0 ? (
+            {items.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={5} className="text-center text-muted-foreground h-32">
                   <div className="flex flex-col items-center justify-center gap-1.5">
@@ -142,39 +119,12 @@ export function LinkTable() {
                 </TableCell>
               </TableRow>
             ) : (
-              combinedItems.map((item) => (
-                <LinkRow key={item.shortCode} item={item} isLocal={localCodes.has(item.shortCode)} />
-              ))
+              items.map((item) => <LinkRow key={item.shortCode} item={item} />)
             )}
           </TableBody>
         </Table>
       </div>
 
-      {data && data.totalPages > 1 && (
-        <div className="flex items-center justify-between pt-2">
-          <span className="text-xs text-muted-foreground">
-            Page {data.number + 1} of {data.totalPages}
-          </span>
-          <div className="space-x-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setPage((p) => Math.max(0, p - 1))}
-              disabled={data.number === 0}
-            >
-              Previous
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setPage((p) => Math.min(data.totalPages - 1, p + 1))}
-              disabled={data.number >= data.totalPages - 1}
-            >
-              Next
-            </Button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
