@@ -19,7 +19,7 @@ import java.util.Map;
 import org.springframework.beans.factory.annotation.Qualifier;
 
 @Configuration
-@EnableConfigurationProperties(AnalyticsDbProperties.class)
+@EnableConfigurationProperties({AnalyticsDbProperties.class, DbPoolProperties.class})
 @EnableJpaRepositories(
         basePackages = "io.portfolio.urlshortener.analytics",
         entityManagerFactoryRef = "analyticsEntityManagerFactory",
@@ -27,19 +27,18 @@ import org.springframework.beans.factory.annotation.Qualifier;
 public class AnalyticsDbConfig {
 
     static final String MIGRATION_LOCATION = "classpath:db/migration/analytics";
-    static final long CONNECTION_TIMEOUT_MS = 1000;
 
     private static final Logger log = LoggerFactory.getLogger(AnalyticsDbConfig.class);
 
     @Bean(destroyMethod = "close")
-    public HikariDataSource analyticsDataSource(AnalyticsDbProperties properties) {
+    public HikariDataSource analyticsDataSource(AnalyticsDbProperties properties, DbPoolProperties poolProperties) {
         HikariDataSource ds = new HikariDataSource();
         ds.setPoolName("analytics-db");
         ds.setJdbcUrl(properties.jdbcUrl());
         ds.setUsername(properties.username());
         ds.setPassword(properties.password());
         ds.setMaximumPoolSize(properties.poolSize());
-        ds.setConnectionTimeout(CONNECTION_TIMEOUT_MS);
+        poolProperties.applyTo(ds);
         return ds;
     }
 

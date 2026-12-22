@@ -2,13 +2,20 @@
 # One click: https://render.com/deploy?repo=https://github.com/Deepanshu954/distributed-url-shortener
 # (or Render dashboard → New → Blueprint → pick this repo). No credit card needed.
 #
-# Free-tier layout: the Spring Boot API with in-memory H2 databases (one shard,
-# plus analytics), async in-process analytics instead of Kafka, and a free Render
+# Free-tier layout: the Spring Boot API with one links database and one analytics
+# database, async in-process analytics instead of Kafka, and a free Render
 # Key Value (Redis-compatible) instance for the redirect cache and the
-# distributed token-bucket rate limiter. No external accounts are needed.
-# Note: H2 is in-memory, so links reset when the instance restarts or redeploys;
-# the free Key Value instance is not persisted either (it only holds cache and
-# rate-limit state, which rebuild themselves).
+# distributed token-bucket rate limiter. The free Key Value instance is not persisted;
+# it only holds cache and rate-limit state, which rebuild themselves.
+#
+# Databases: without further settings they are H2 in memory, so no other account is
+# needed, but links are lost on every restart. To keep them, create two empty PostgreSQL
+# databases (the live demo uses Neon's free plan) and set these in the Render dashboard:
+#   DATABASE_URL      jdbc:postgresql://HOST/shortener?sslmode=require&channelBinding=require
+#   DATABASE_USER, DATABASE_PASSWORD
+#   ANALYTICS_DB_URL  jdbc:postgresql://HOST/analytics?sslmode=require&channelBinding=require
+#   ANALYTICS_DB_USER, ANALYTICS_DB_PASSWORD
+# Use Neon's direct host, not the "-pooler" one: the migrations need a session of their own.
 services:
   - type: keyvalue
     name: tinyscale-cache
@@ -28,8 +35,7 @@ services:
     dockerContext: ./backend
     healthCheckPath: /actuator/health/liveness
     autoDeploy: true
-    # Redeploy only for backend changes: every deploy restarts the instance and
-    # wipes its in-memory links, so frontend/docs/CI commits must not trigger one.
+    # Redeploy only for backend changes: a deploy takes minutes and restarts the instance.
     buildFilter:
       paths:
         - backend/**
@@ -68,6 +74,13 @@ services:
           type: keyvalue
           name: tinyscale-cache
           property: port
+      - key: DB_RELEASE_WHEN_IDLE
+        # Neon's free plan counts the hours a database is awake. Idle connections are
+        # closed and never pinged, so it can sleep between visits.
+        value: "true"
+      - key: DB_CONNECTION_TIMEOUT
+        # Waking the database and a TLS handshake on 0.1 CPU can take longer than 1 s.
+        value: 5s
       - key: ACTUATOR_EXPOSURE
         # Public host: only liveness/readiness and build info; no metrics or breaker states.
         value: health,info

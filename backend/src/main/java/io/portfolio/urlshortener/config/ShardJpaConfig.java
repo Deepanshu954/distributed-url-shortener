@@ -3,6 +3,7 @@ package io.portfolio.urlshortener.config;
 import org.flywaydb.core.Flyway;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,6 +20,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 
 @Configuration
+@EnableConfigurationProperties(DbPoolProperties.class)
 @EntityScan(basePackages = "io.portfolio.urlshortener.shortener")
 @EnableJpaRepositories(basePackages = "io.portfolio.urlshortener.shortener")
 public class ShardJpaConfig {
@@ -29,12 +31,14 @@ public class ShardJpaConfig {
     public DataSource shardDataSource(
             @Value("${spring.datasource.url:jdbc:h2:mem:shortener;DB_CLOSE_DELAY=-1;MODE=PostgreSQL;NON_KEYWORDS=KEY}") String url,
             @Value("${spring.datasource.username:sa}") String username,
-            @Value("${spring.datasource.password:}") String password) {
+            @Value("${spring.datasource.password:}") String password,
+            DbPoolProperties poolProperties) {
         com.zaxxer.hikari.HikariDataSource ds = new com.zaxxer.hikari.HikariDataSource();
         ds.setPoolName("shard-primary-db");
         ds.setJdbcUrl(url);
         ds.setUsername(username);
         ds.setPassword(password);
+        poolProperties.applyTo(ds);
         return ds;
     }
 
