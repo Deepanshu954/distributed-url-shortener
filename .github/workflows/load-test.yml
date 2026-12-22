@@ -21,7 +21,7 @@ jobs:
     env:
       RATELIMIT_ENABLED: "false"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Start the stack
         run: docker compose -f docker/docker-compose.yml up -d --build --wait --wait-timeout 600
       - name: Redirects at a constant rate
