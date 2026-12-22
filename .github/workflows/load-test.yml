@@ -1,0 +1,48 @@
+name: Load test
+
+# Starts the whole Docker Compose stack on a GitHub machine, measures redirects at a constant rate,
+# then breaks parts of the stack while redirects keep coming. Results are in the run's summary.
+on:
+  workflow_dispatch:
+    inputs:
+      rate:
+        description: Redirects per second
+        default: "500"
+  pull_request:
+    paths: [ "scripts/load-tests/**", "docker/**", ".github/workflows/load-test.yml" ]
+
+permissions:
+  contents: read
+
+jobs:
+  load-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      RATELIMIT_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the stack
+        run: docker compose -f docker/docker-compose.yml up -d --build --wait --wait-timeout 600
+      - name: Redirects at a constant rate
+        run: |
+          {
+            echo "### ${{ inputs.rate || '500' }} redirects per second for 60 s ($(nproc) cores)"
+            echo '```'
+            docker run --rm --network host -v "$PWD/scripts/load-tests:/scripts:ro" grafana/k6 run --quiet \
+              -e RATE=${{ inputs.rate || '500' }} -e DURATION=60s -e WARMUP=20s /scripts/k6-redirect.js 2>&1
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"
+      - name: Redirects while parts of the stack die
+        run: |
+          {
+            echo "### Failure test"
+            echo '```'
+            scripts/load-tests/failure-test.sh 2>&1
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"
+      - name: Logs
+        if: failure()
+        run: docker compose -f docker/docker-compose.yml ps -a; docker compose -f docker/docker-compose.yml logs --tail 60 app1 app2 nginx

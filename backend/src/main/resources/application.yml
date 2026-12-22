@@ -157,6 +157,8 @@ resilience4j.circuitbreaker:
       failureRateThreshold: 50
       waitDurationInOpenState: 5s
       permittedNumberOfCallsInHalfOpenState: 3
+      # Without this an open breaker stays "open" in the metrics until someone calls it again.
+      automaticTransitionFromOpenToHalfOpenEnabled: true
     # One breaker per database (shard-<name>-primary, shard-<name>-replica), created by HashRingShardRouter.
     shard:
       baseConfig: default

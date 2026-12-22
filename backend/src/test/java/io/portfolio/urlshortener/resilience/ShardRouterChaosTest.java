@@ -8,7 +8,6 @@ import io.portfolio.urlshortener.sharding.HashRingShardRouter;
 import io.portfolio.urlshortener.sharding.ShardProperties;
 import io.portfolio.urlshortener.sharding.ShardUnavailableException;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
 
@@ -19,7 +18,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
-@Tag("chaos")
 public class ShardRouterChaosTest {
 
     private CircuitBreakerRegistry registry;

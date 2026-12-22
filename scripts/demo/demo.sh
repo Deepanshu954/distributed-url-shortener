@@ -78,7 +78,7 @@ UPDATE_STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X PUT "$BASE_URL/api/lin
   -d "{\"longUrl\":\"$NEW_TARGET\"}")
 
 UPDATED_LOC=$(curl -s -I "$BASE_URL/linus-torvalds" | grep -i "location:" | tr -d '\r\n')
-if [ "$UPDATE_STATUS" != "200" ] || ! echo "$UPDATED_LOC" | grep -q "$NEW_TARGET"; then
+if [ "$UPDATE_STATUS" != "200" ] || [[ "$UPDATED_LOC" != *"$NEW_TARGET"* ]]; then
   echo -e "${RED}Update failed: HTTP $UPDATE_STATUS, $UPDATED_LOC${NC}\n"
   exit 1
 fi

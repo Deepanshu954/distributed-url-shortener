@@ -45,7 +45,9 @@ services:
         # Must match the public URL Render assigns (shown on the service page).
         value: https://tinyscale-api.onrender.com
       - key: NODE_ID
-        value: "1"
+        # A free number from the Key Value instance: during a deploy the old and the new
+        # instance run side by side and must not share one.
+        value: auto
       - key: SHARDING_ENABLED
         value: "false"
       - key: KAFKA_ENABLED
