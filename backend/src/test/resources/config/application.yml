@@ -1,0 +1,6 @@
+# Loaded on top of the real src/main/resources/application.yml (Spring reads classpath:/config/ last),
+# so tests run with the production settings. Only what must differ in a test belongs here.
+spring:
+  data:
+    redis:
+      port: 1 # nothing listens there: tests never touch a Redis that happens to run on this machine

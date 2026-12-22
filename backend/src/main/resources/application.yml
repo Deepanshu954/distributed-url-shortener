@@ -1,6 +1,8 @@
 spring:
   application:
     name: url-shortener
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
   profiles:
     default: local
   datasource:
@@ -25,8 +27,13 @@ spring:
         max.block.ms: 250
     consumer:
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      # Wraps the JSON reader: a message that is not valid JSON goes to the dead-letter topic
+      # (KafkaConfig) instead of failing the same poll forever.
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      # A new consumer group starts with the oldest event, so clicks made before it existed count.
+      auto-offset-reset: earliest
       properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
         spring.json.trusted.packages: "io.portfolio.urlshortener.*"
   data:
     redis:
@@ -41,6 +48,7 @@ spring:
 
 server:
   port: 8080
+  shutdown: graceful # finish running requests before stopping
   tomcat:
     threads:
       max: 200
@@ -73,12 +81,17 @@ management:
 app:
   kafka:
     enabled: ${KAFKA_ENABLED:false}
-  node-id: ${NODE_ID:1}
+  # Number of this node in the ID (0-15), or "auto" to lease a free one in Redis.
+  node-id: ${NODE_ID:auto}
   base-url: ${APP_BASE_URL:http://localhost:8080}
   public-listing:
     # GET /api/links lists everyone's links. Off by default: with no accounts it
     # would expose every destination. Demo environments can turn it on.
     enabled: ${PUBLIC_LISTING_ENABLED:false}
+  safe-browsing:
+    # Google Safe Browsing key: refuse destinations known for malware or phishing. Empty = off.
+    # When on, every new destination is sent to Google.
+    api-key: ${SAFE_BROWSING_API_KEY:}
   shortener:
     code-length: ${CODE_LENGTH:7}  # minimum 7: 58^7 ≈ 2.21T > 2^40 IDs; codes are a bijection of IDs, so they never collide
   maintenance:
@@ -134,6 +147,8 @@ ratelimit:
   limiters:
     write:    { capacity: 10,  refill-per-minute: 10,  fail-open: false }
     redirect: { capacity: 100, refill-per-minute: 100, fail-open: true }
+    # Link details and statistics. The dashboard asks for the statistics of every link it shows.
+    read:     { capacity: 300, refill-per-minute: 300, fail-open: true }
 
 resilience4j.circuitbreaker:
   configs:
@@ -142,6 +157,11 @@ resilience4j.circuitbreaker:
       failureRateThreshold: 50
       waitDurationInOpenState: 5s
       permittedNumberOfCallsInHalfOpenState: 3
+      # Without this an open breaker stays "open" in the metrics until someone calls it again.
+      automaticTransitionFromOpenToHalfOpenEnabled: true
+    # One breaker per database (shard-<name>-primary, shard-<name>-replica), created by HashRingShardRouter.
+    shard:
+      baseConfig: default
   instances:
     redis-cache:
       baseConfig: default
@@ -150,7 +170,9 @@ resilience4j.circuitbreaker:
     kafka-publisher:
       baseConfig: default
       waitDurationInOpenState: 10s
-    shard-shard1:
-      baseConfig: default
-    shard-shard2:
-      baseConfig: default
+
+logging:
+  level:
+    # Logs every duplicate key as an ERROR before our code decides what it means (a taken alias or a
+    # retried request). The exceptions themselves still reach GlobalExceptionHandler, which logs them.
+    org.hibernate.engine.jdbc.spi.SqlExceptionHelper: "off"

@@ -8,7 +8,6 @@ import io.portfolio.urlshortener.sharding.HashRingShardRouter;
 import io.portfolio.urlshortener.sharding.ShardProperties;
 import io.portfolio.urlshortener.sharding.ShardUnavailableException;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
 
@@ -19,7 +18,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
-@Tag("chaos")
 public class ShardRouterChaosTest {
 
     private CircuitBreakerRegistry registry;
@@ -28,17 +26,11 @@ public class ShardRouterChaosTest {
 
     @BeforeEach
     void setUp() {
-        registry = CircuitBreakerRegistry.ofDefaults();
-        // pre-create breakers so we can manipulate them
-        CircuitBreaker breaker1 = registry.circuitBreaker("shard-shard1", io.github.resilience4j.circuitbreaker.CircuitBreakerConfig.custom()
+        registry = CircuitBreakerRegistry.of(io.github.resilience4j.circuitbreaker.CircuitBreakerConfig.custom()
             .slidingWindowSize(10)
+            .minimumNumberOfCalls(10)
             .failureRateThreshold(50.0f)
             .build());
-        CircuitBreaker breaker2 = registry.circuitBreaker("shard-shard2", io.github.resilience4j.circuitbreaker.CircuitBreakerConfig.custom()
-            .slidingWindowSize(10)
-            .failureRateThreshold(50.0f)
-            .build());
-            
         meterRegistry = new SimpleMeterRegistry();
         
         ShardProperties props = new ShardProperties(true, 150, List.of(
@@ -51,8 +43,7 @@ public class ShardRouterChaosTest {
 
     @Test
     void testShardRouterCircuitBreaker() {
-        CircuitBreaker breaker1 = registry.circuitBreaker("shard-shard1");
-        
+                
         // Find a key for shard1
         String shard1Key = "key1";
         while (!router.shardFor(shard1Key).equals("shard1")) {
@@ -76,7 +67,9 @@ public class ShardRouterChaosTest {
             } catch (Exception ignored) {}
         }
 
-        assertThat(breaker1.getState()).isEqualTo(CircuitBreaker.State.OPEN);
+        // Both databases of shard1 failed, so both breakers are open
+        assertThat(registry.circuitBreaker("shard-shard1-replica").getState()).isEqualTo(CircuitBreaker.State.OPEN);
+        assertThat(registry.circuitBreaker("shard-shard1-primary").getState()).isEqualTo(CircuitBreaker.State.OPEN);
 
         // Subsequent call fails fast with ShardUnavailableException
         final String finalKey1 = shard1Key;
@@ -86,7 +79,7 @@ public class ShardRouterChaosTest {
 
         // Verify fallback metric
         double fallbackCount = meterRegistry.get("resilience.fallback.total")
-                .tag("breaker", "shard-shard1")
+                .tag("breaker", "shard-shard1-primary")
                 .tag("outcome", "fallback")
                 .counter().count();
         assertThat(fallbackCount).isGreaterThan(0);

@@ -3,7 +3,7 @@ package io.portfolio.urlshortener.contracts;
 import java.time.Duration;
 
 /**
- * CONTRACT — frozen post-M0. Cache-aside cache for shortCode → longUrl.
+ * Cache for shortCode → longUrl.
  *
  * <p>Implementations MUST degrade, never fail: any backing-store error is
  * translated into {@link Miss} (reads) or a silent no-op (writes), so the
@@ -24,12 +24,20 @@ public interface UrlCache {
 
     CacheResult get(String shortCode);
 
+    /** Stores the value, replacing whatever is cached. For writers: their value is the newest. */
     void put(String shortCode, String longUrl, Duration ttl);
+
+    /**
+     * Stores the value only if nothing is cached for the code. For readers filling a miss: a
+     * writer may have cached a newer value since the reader queried the database.
+     */
+    void putIfAbsent(String shortCode, String longUrl, Duration ttl);
 
     /** Cache "does not exist" with a short TTL (anti cache-penetration). */
     void putNegative(String shortCode);
 
-    void evict(String shortCode);
+    /** Like {@link #putNegative}, only if nothing is cached (see {@link #putIfAbsent}). */
+    void putNegativeIfAbsent(String shortCode);
 
     /** Per-key stampede lock. True = caller is the designated DB loader. */
     boolean tryLock(String shortCode);

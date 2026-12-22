@@ -1,28 +1,32 @@
 package io.portfolio.urlshortener.common;
 
 import io.portfolio.urlshortener.shortener.AliasConflictException;
+import io.portfolio.urlshortener.shortener.IdempotencyConflictException;
 import io.portfolio.urlshortener.shortener.InfraUnavailableException;
 import io.portfolio.urlshortener.shortener.NotFoundException;
+import io.portfolio.urlshortener.shortener.UnauthorizedException;
 import io.portfolio.urlshortener.shortener.ValidationException;
+import io.portfolio.urlshortener.sharding.ShardUnavailableException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.transaction.TransactionException;
-import org.springframework.web.HttpRequestMethodNotSupportedException;
-import org.springframework.web.bind.MethodArgumentNotValidException;
-import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import java.util.Locale;
 import java.util.Map;
 
 /**
  * Central exception → HTTP mapping. Error body is ALWAYS
- * {@code {"error": "..."}} (conventions). Domain exceptions stay thin
+ * {@code {"error": "..."}}. Domain exceptions stay thin
  * RuntimeExceptions; status semantics live here in one place.
  */
 @RestControllerAdvice
@@ -31,14 +35,14 @@ public class GlobalExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler({ValidationException.class, HttpMessageNotReadableException.class,
-            MethodArgumentNotValidException.class, MissingRequestHeaderException.class})
+            MethodArgumentTypeMismatchException.class})
     public ResponseEntity<Map<String, String>> badRequest(Exception e) {
         String message = e instanceof ValidationException ? e.getMessage() : "malformed request";
         return body(HttpStatus.BAD_REQUEST, message);
     }
 
-    @ExceptionHandler(io.portfolio.urlshortener.shortener.UnauthorizedException.class)
-    public ResponseEntity<Map<String, String>> unauthorized(io.portfolio.urlshortener.shortener.UnauthorizedException e) {
+    @ExceptionHandler(UnauthorizedException.class)
+    public ResponseEntity<Map<String, String>> unauthorized(UnauthorizedException e) {
         return body(HttpStatus.FORBIDDEN, e.getMessage());
     }
 
@@ -57,21 +61,33 @@ public class GlobalExceptionHandler {
         return body(HttpStatus.CONFLICT, e.getMessage());
     }
 
-    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
-    public ResponseEntity<Map<String, String>> methodNotAllowed(HttpRequestMethodNotSupportedException e) {
-        return body(HttpStatus.METHOD_NOT_ALLOWED, "method not allowed");
+    /** 409 while the first request runs (retry shortly), 422 if the key belongs to another request. */
+    @ExceptionHandler(IdempotencyConflictException.class)
+    public ResponseEntity<Map<String, String>> idempotency(IdempotencyConflictException e) {
+        return e.isRetryable()
+                ? ResponseEntity.status(HttpStatus.CONFLICT).header(HttpHeaders.RETRY_AFTER, "1").body(Map.of("error", e.getMessage()))
+                : body(HttpStatus.UNPROCESSABLE_ENTITY, e.getMessage());
     }
 
     /** 503, never 404: "we don't know" must not look like "it doesn't exist". */
     @ExceptionHandler({InfraUnavailableException.class, DataAccessException.class, TransactionException.class,
-            io.portfolio.urlshortener.sharding.ShardUnavailableException.class})
+            ShardUnavailableException.class})
     public ResponseEntity<Map<String, String>> unavailable(Exception e) {
         log.warn("infrastructure unavailable: {}", e.getMessage());
         return body(HttpStatus.SERVICE_UNAVAILABLE, "service temporarily unavailable");
     }
 
+    /**
+     * Everything else. Spring's own request errors (wrong method, wrong content type, missing
+     * parameter...) know their status and are the caller's fault; only the rest is ours.
+     */
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<Map<String, String>> internal(Exception e) {
+    public ResponseEntity<Map<String, String>> other(Exception e) {
+        if (e instanceof ErrorResponse error) {
+            HttpStatus status = HttpStatus.valueOf(error.getStatusCode().value());
+            return ResponseEntity.status(status).headers(error.getHeaders())
+                    .body(Map.of("error", status.getReasonPhrase().toLowerCase(Locale.ROOT)));
+        }
         log.error("unhandled exception", e);
         return body(HttpStatus.INTERNAL_SERVER_ERROR, "internal error");
     }

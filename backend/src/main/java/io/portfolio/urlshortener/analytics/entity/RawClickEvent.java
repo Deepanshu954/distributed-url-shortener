@@ -21,17 +21,4 @@ public class RawClickEvent {
 
     protected RawClickEvent() {
     }
-
-    public RawClickEvent(UUID eventId, Instant createdAt) {
-        this.eventId = eventId;
-        this.createdAt = createdAt;
-    }
-
-    public UUID getEventId() {
-        return eventId;
-    }
-
-    public Instant getCreatedAt() {
-        return createdAt;
-    }
 }

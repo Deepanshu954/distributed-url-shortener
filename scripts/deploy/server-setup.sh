@@ -36,7 +36,16 @@ fi
 
 cd "$APP_DIR/docker"
 umask 077
-printf 'DOMAIN=%s\nGRAFANA_ADMIN_PASSWORD=%s\n' "$DOMAIN" "$GRAFANA_ADMIN_PASSWORD" > .env
+# Database passwords are generated once and kept: the data volumes were created with them.
+saved() { [ -f .env ] && sed -n "s/^$1=//p" .env | head -n 1 || true; }
+DB_PASSWORD="$(saved DB_PASSWORD)"
+REPLICATION_PASSWORD="$(saved REPLICATION_PASSWORD)"
+printf '%s=%s\n' \
+  DOMAIN "$DOMAIN" \
+  GRAFANA_ADMIN_PASSWORD "$GRAFANA_ADMIN_PASSWORD" \
+  DB_PASSWORD "${DB_PASSWORD:-$(openssl rand -hex 24)}" \
+  REPLICATION_PASSWORD "${REPLICATION_PASSWORD:-$(openssl rand -hex 24)}" > .env.new
+mv .env.new .env
 
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build --remove-orphans
 docker image prune -f >/dev/null

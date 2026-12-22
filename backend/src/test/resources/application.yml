@@ -1,9 +1,0 @@
-ratelimit:
-  enabled: false
-
-app:
-  analytics-db:
-    jdbc-url: jdbc:h2:mem:analyticsdb;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
-    username: sa
-    password: ""
-    pool-size: 4

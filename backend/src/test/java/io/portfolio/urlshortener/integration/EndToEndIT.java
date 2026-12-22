@@ -1,93 +1,126 @@
 package io.portfolio.urlshortener.integration;
 
-import io.portfolio.urlshortener.analytics.repository.LinkStatsRepository;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
-import org.springframework.http.*;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.KafkaContainer;
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.kafka.KafkaContainer;
 
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
-import static org.awaitility.Awaitility.await;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.assertj.core.api.Assertions.assertThat;
 
+/**
+ * The real stack: two PostgreSQL shards (two schemas of one server), Redis and Kafka, with the
+ * production settings. Needs Docker: {@code mvn test -Pdocker-tests}.
+ */
 @Tag("docker")
 @Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "app.sharding.enabled=true",
-        "app.sharding.shards[0].name=shard1",
-        "app.sharding.shards[0].primary.jdbc-url=jdbc:h2:mem:e2e_shard1;DB_CLOSE_DELAY=-1;MODE=PostgreSQL;NON_KEYWORDS=KEY",
-        "app.sharding.shards[0].primary.username=sa",
-        "app.sharding.shards[0].primary.password=",
-        "app.sharding.shards[0].replica.jdbc-url=jdbc:h2:mem:e2e_shard1;DB_CLOSE_DELAY=-1;MODE=PostgreSQL;NON_KEYWORDS=KEY",
-        "app.sharding.shards[0].replica.username=sa",
-        "app.sharding.shards[0].replica.password=",
-        "ratelimit.enabled=true",
-        "app.kafka.enabled=true",
-        "app.node-id=1",
-        "app.analytics-db.jdbc-url=jdbc:h2:mem:e2e_analytics;DB_CLOSE_DELAY=-1;MODE=PostgreSQL",
-        "app.analytics-db.username=sa",
-        "app.analytics-db.password=",
-        "app.analytics-db.pool-size=2",
-        "app.base-url=http://localhost:8080"
-})
+        "app.sharding.enabled=true", "ratelimit.enabled=true", "app.kafka.enabled=true", "app.node-id=auto"})
 class EndToEndIT {
 
     @Container
-    static final KafkaContainer kafka = new KafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:7.4.0"));
-
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
     @Container
-    static final GenericContainer<?> redis = new GenericContainer<>(DockerImageName.parse("redis:7-alpine"))
-            .withExposedPorts(6379);
+    static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7-alpine").withExposedPorts(6379);
+    @Container
+    static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:3.8.0");
 
     @DynamicPropertySource
-    static void dynamicProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.kafka.bootstrap-servers", kafka::getBootstrapServers);
-        registry.add("spring.data.redis.host", redis::getHost);
-        registry.add("spring.data.redis.port", redis::getFirstMappedPort);
+    static void containers(DynamicPropertyRegistry registry) {
+        for (int shard = 0; shard < 2; shard++) {
+            String name = "shard" + (shard + 1);
+            registry.add("app.sharding.shards[" + shard + "].name", () -> name);
+            for (String node : new String[]{"primary", "replica"}) {
+                String prefix = "app.sharding.shards[" + shard + "]." + node + ".";
+                registry.add(prefix + "jdbc-url", POSTGRES::getJdbcUrl);
+                registry.add(prefix + "username", POSTGRES::getUsername);
+                registry.add(prefix + "password", POSTGRES::getPassword);
+                registry.add(prefix + "pool-size", () -> 4);
+            }
+        }
+        registry.add("app.analytics-db.jdbc-url", POSTGRES::getJdbcUrl);
+        registry.add("app.analytics-db.username", POSTGRES::getUsername);
+        registry.add("app.analytics-db.password", POSTGRES::getPassword);
+        registry.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
+        registry.add("spring.data.redis.host", REDIS::getHost);
+        registry.add("spring.data.redis.port", REDIS::getFirstMappedPort);
     }
 
     @Autowired
-    private TestRestTemplate restTemplate;
+    private TestRestTemplate http;
 
-    @Autowired
-    private LinkStatsRepository linkStatsRepository;
+    @SuppressWarnings("unchecked")
+    private ResponseEntity<Map<String, Object>> call(HttpMethod method, String path, Object body, String... headers) {
+        HttpHeaders h = new HttpHeaders();
+        for (int i = 0; i < headers.length; i += 2) {
+            h.set(headers[i], headers[i + 1]);
+        }
+        return (ResponseEntity<Map<String, Object>>) (ResponseEntity<?>) http.exchange(path, method, new HttpEntity<>(body, h), Map.class);
+    }
 
     @Test
-    void happyPath_createsLink_andTracksClicks() {
-        // 1. Create Link
-        HttpHeaders headers = new HttpHeaders();
-        headers.set("Idempotency-Key", "e2e-key-1");
-        
-        HttpEntity<Map<String, String>> createReq = new HttpEntity<>(Map.of("longUrl", "https://example.com"), headers);
-        ResponseEntity<Map> createRes = restTemplate.postForEntity("/api/links", createReq, Map.class);
-        assertEquals(HttpStatus.CREATED, createRes.getStatusCode());
-        String shortCode = (String) createRes.getBody().get("shortCode");
-        assertNotNull(shortCode);
+    void theLifeOfALink() {
+        var created = call(HttpMethod.POST, "/api/links", Map.of("longUrl", "https://example.com/one"), "Idempotency-Key", "e2e-1");
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        String code = (String) created.getBody().get("shortCode");
+        String token = (String) created.getBody().get("manageToken");
 
-        // 2. Perform Click (GET /{shortCode})
-        ResponseEntity<Void> clickRes = restTemplate.getForEntity("/" + shortCode, Void.class);
-        assertEquals(HttpStatus.FOUND, clickRes.getStatusCode());
-        assertEquals("https://example.com", clickRes.getHeaders().getLocation().toString());
+        var replay = call(HttpMethod.POST, "/api/links", Map.of("longUrl", "https://example.com/one"), "Idempotency-Key", "e2e-1");
+        assertThat(replay.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(replay.getBody()).containsEntry("shortCode", code).doesNotContainKey("manageToken");
 
-        // 3. Await Kafka consumption and aggregation into link_stats
-        await().atMost(Duration.ofSeconds(10))
-                .pollInterval(Duration.ofMillis(200))
-                .untilAsserted(() -> {
-                    ResponseEntity<Map> statsRes = restTemplate.getForEntity("/api/links/" + shortCode + "/stats", Map.class);
-                    assertEquals(HttpStatus.OK, statsRes.getStatusCode());
-                    assertEquals(1, ((Number) statsRes.getBody().get("clickCount")).intValue());
-                });
+        for (int i = 0; i < 3; i++) {
+            var redirect = http.getForEntity("/" + code, Void.class);
+            assertThat(redirect.getStatusCode()).isEqualTo(HttpStatus.FOUND);
+            assertThat(redirect.getHeaders().getLocation()).hasToString("https://example.com/one");
+        }
+        Awaitility.await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofMillis(200)).untilAsserted(() ->
+                assertThat(call(HttpMethod.GET, "/api/links/" + code + "/stats", null).getBody()).containsEntry("clickCount", 3));
+
+        assertThat(call(HttpMethod.PUT, "/api/links/" + code, Map.of("longUrl", "https://example.com/two"), "X-Manage-Token", token)
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(http.getForEntity("/" + code, Void.class).getHeaders().getLocation()).hasToString("https://example.com/two");
+
+        assertThat(call(HttpMethod.DELETE, "/api/links/" + code, null, "X-Manage-Token", token).getStatusCode())
+                .isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(http.getForEntity("/" + code, Map.class).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void linksAreSpreadOverBothShards() throws Exception {
+        for (int i = 0; i < 9; i++) { // below the write limit
+            call(HttpMethod.POST, "/api/links", Map.of("longUrl", "https://example.com/" + i, "customAlias", "spread-" + i),
+                    "X-Real-IP", "198.51.100.7");
+        }
+        Set<String> used = new HashSet<>();
+        try (var db = POSTGRES.createConnection(""); var statement = db.createStatement()) {
+            for (String shard : new String[]{"shard1", "shard2"}) {
+                try (var rows = statement.executeQuery("SELECT count(*) FROM " + shard + ".links WHERE short_code LIKE 'spread-%'")) {
+                    rows.next();
+                    if (rows.getInt(1) > 0) {
+                        used.add(shard);
+                    }
+                }
+            }
+        }
+        assertThat(used).containsExactlyInAnyOrder("shard1", "shard2");
     }
 }

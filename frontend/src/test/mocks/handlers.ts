@@ -61,6 +61,7 @@ export const handlers = [
       clickCount: 10,
       lastClickAt: '2023-01-02T00:00:00Z',
       lastReferrer: 'https://google.com',
+      daily: [{ day: new Date().toISOString().slice(0, 10), clicks: 7 }],
     });
   }),
 ];

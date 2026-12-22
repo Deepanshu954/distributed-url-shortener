@@ -75,7 +75,7 @@ public class AnalyticsDbConfig {
         return emf;
     }
 
-    @Bean(name = {"analyticsTransactionManager", "controlTransactionManager"})
+    @Bean
     public PlatformTransactionManager analyticsTransactionManager(
             @Qualifier("analyticsEntityManagerFactory") EntityManagerFactory analyticsEntityManagerFactory) {
         return new JpaTransactionManager(analyticsEntityManagerFactory);

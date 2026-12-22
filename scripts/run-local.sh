@@ -69,8 +69,8 @@ echo -e "Backend launching (PID: $BACKEND_PID, logs: ${BOLD}backend.log${NC})"
 
 # Wait for backend health check
 echo -n "Waiting for Backend to initialize"
-for i in {1..30}; do
-    if curl -s http://localhost:8080/actuator/health 2>/dev/null | grep -q "UP"; then
+for _ in {1..60}; do
+    if curl -sf -o /dev/null http://localhost:8080/actuator/health/readiness 2>/dev/null; then
         echo -e " ${GREEN}[READY]${NC}"
         break
     fi

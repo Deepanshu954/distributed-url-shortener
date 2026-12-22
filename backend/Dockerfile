@@ -11,7 +11,7 @@ RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 COPY --from=build --chown=appuser:appgroup /workspace/target/url-shortener-*.jar app.jar
 USER appuser
 EXPOSE 8080
-HEALTHCHECK --interval=10s --timeout=3s --retries=5 CMD wget -qO- http://localhost:8080/actuator/health || exit 1
-# JVM flags are overridable per environment (e.g. smaller heap on 512 MB free hosts).
-ENV JAVA_OPTS="-XX:+UseZGC -Xms256m -Xmx512m"
+HEALTHCHECK --start-period=60s --interval=10s --timeout=3s --retries=5 CMD wget -qO- http://localhost:8080/actuator/health/readiness || exit 1
+# Override per environment (render.yaml uses a smaller heap). G1, not ZGC: with a heap this small ZGC needs well over 768 MB in total and gets killed.
+ENV JAVA_OPTS="-XX:+UseG1GC -Xms256m -Xmx512m -XX:MaxMetaspaceSize=192m"
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]

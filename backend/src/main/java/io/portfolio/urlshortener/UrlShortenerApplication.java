@@ -6,11 +6,9 @@ import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
- * JPA is multi-datasource (ADR-010): shard-side scoping lives in
- * {@link ShardJpaConfig}, analytics in
- * {@code io.portfolio.urlshortener.analytics.AnalyticsDbConfig}. Keep this class
- * annotation-light — {@code @WebMvcTest} slices use it as the context root,
- * so anything added here loads in every web slice test.
+ * Two databases, two JPA setups (ADR-010): links in {@code ShardJpaConfig}, click statistics in
+ * {@code AnalyticsDbConfig}. Keep this class annotation-light: {@code @WebMvcTest} slices use it
+ * as the context root, so anything added here loads in every web test.
  */
 @SpringBootApplication(exclude = {
         org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration.class

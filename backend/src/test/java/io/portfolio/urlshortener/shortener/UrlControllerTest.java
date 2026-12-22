@@ -2,11 +2,12 @@ package io.portfolio.urlshortener.shortener;
 
 import io.portfolio.urlshortener.shortener.controller.UrlController;
 import io.portfolio.urlshortener.shortener.dto.CreateUrlRequest;
+import io.portfolio.urlshortener.shortener.dto.UpdateUrlRequest;
 import io.portfolio.urlshortener.shortener.dto.UrlMetadataResponse;
 import io.portfolio.urlshortener.shortener.dto.UrlResponse;
+import io.portfolio.urlshortener.shortener.service.RedirectService;
 import io.portfolio.urlshortener.shortener.service.UrlService;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -18,16 +19,16 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.time.Instant;
 import java.util.List;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -48,10 +49,12 @@ class UrlControllerTest {
 
     @MockBean
     private UrlService urlService;
+    @MockBean
+    private RedirectService redirects;
 
     @Test
     void createReturns201WithBody() throws Exception {
-        when(urlService.create(any(), isNull(), anyString(), isNull()))
+        when(urlService.create(any(), isNull(), any()))
                 .thenReturn(new UrlService.CreationResult(RESPONSE, false));
 
         mockMvc.perform(post("/api/links")
@@ -72,7 +75,7 @@ class UrlControllerTest {
 
     @Test
     void idempotentReplayReturns200() throws Exception {
-        when(urlService.create(any(), eq("idem-1"), anyString(), isNull()))
+        when(urlService.create(any(), eq("idem-1"), any()))
                 .thenReturn(new UrlService.CreationResult(RESPONSE, true));
 
         mockMvc.perform(post("/api/links")
@@ -85,7 +88,7 @@ class UrlControllerTest {
 
     @Test
     void validationErrorReturns400WithErrorBody() throws Exception {
-        when(urlService.create(any(), isNull(), anyString(), isNull()))
+        when(urlService.create(any(), isNull(), any()))
                 .thenThrow(new ValidationException("longUrl must use http or https"));
 
         mockMvc.perform(post("/api/links")
@@ -106,7 +109,7 @@ class UrlControllerTest {
 
     @Test
     void aliasConflictReturns409WithErrorBody() throws Exception {
-        when(urlService.create(any(), isNull(), anyString(), isNull()))
+        when(urlService.create(any(), isNull(), any()))
                 .thenThrow(new AliasConflictException("my-alias"));
 
         mockMvc.perform(post("/api/links")
@@ -146,7 +149,7 @@ class UrlControllerTest {
         UrlMetadataResponse updated = new UrlMetadataResponse(
                 "abc123", "http://localhost:8080/abc123", "https://updated.com",
                 Instant.parse("2026-07-01T00:00:00Z"), null, false);
-        when(urlService.update(eq("abc123"), eq("https://updated.com"), any(), eq("manage-tok"), anyString()))
+        when(urlService.update(eq("abc123"), eq(new UpdateUrlRequest("https://updated.com", null, null)), eq("manage-tok"), any()))
                 .thenReturn(updated);
 
         mockMvc.perform(put("/api/links/abc123")
@@ -164,7 +167,7 @@ class UrlControllerTest {
                         .header("X-Manage-Token", "manage-tok"))
                 .andExpect(status().isNoContent());
 
-        verify(urlService).delete(eq("abc123"), eq("manage-tok"), anyString());
+        verify(urlService).delete(eq("abc123"), eq("manage-tok"), any());
     }
 
     @Test
@@ -184,34 +187,33 @@ class UrlControllerTest {
 
     @Test
     void knownCodeReturns302WithLocationAndNoBody() throws Exception {
-        when(urlService.resolve(eq("abc123"), any(), any(), anyString())).thenReturn(LONG_URL);
+        when(redirects.follow(eq("abc123"), any(), any(), any())).thenReturn(LONG_URL);
 
         mockMvc.perform(get("/abc123")
                         .header("Referer", "https://ref.example")
                         .header("User-Agent", "TestUA/1.0")
-                        .header("X-Request-Id", "req-42"))
+                        .requestAttr("requestId", "req-42"))
                 .andExpect(status().isFound())
                 .andExpect(header().string("Location", LONG_URL))
                 .andExpect(content().string(""));
 
-        verify(urlService).resolve("abc123", "https://ref.example", "TestUA/1.0", "req-42");
+        verify(redirects).follow("abc123", "https://ref.example", "TestUA/1.0", "req-42");
     }
 
     @Test
-    void missingRequestIdIsGenerated() throws Exception {
-        when(urlService.resolve(eq("abc123"), any(), any(), anyString())).thenReturn(LONG_URL);
+    void headAnswersLikeGetButIsNotAClick() throws Exception {
+        when(redirects.resolve("abc123")).thenReturn(LONG_URL);
 
-        mockMvc.perform(get("/abc123"))
-                .andExpect(status().isFound());
+        mockMvc.perform(head("/abc123"))
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location", LONG_URL));
 
-        ArgumentCaptor<String> rid = ArgumentCaptor.forClass(String.class);
-        verify(urlService).resolve(eq("abc123"), any(), any(), rid.capture());
-        assertThat(rid.getValue()).isNotBlank();
+        verify(redirects, never()).follow(any(), any(), any(), any());
     }
 
     @Test
     void unknownCodeReturns404WithErrorBody() throws Exception {
-        when(urlService.resolve(eq("nope404"), any(), any(), anyString()))
+        when(redirects.follow(eq("nope404"), any(), any(), any()))
                 .thenThrow(new NotFoundException("nope404"));
 
         mockMvc.perform(get("/nope404"))
@@ -221,7 +223,7 @@ class UrlControllerTest {
 
     @Test
     void infraFailureReturns503WithErrorBody() throws Exception {
-        when(urlService.resolve(eq("abc123"), any(), any(), anyString()))
+        when(redirects.follow(eq("abc123"), any(), any(), any()))
                 .thenThrow(new InfraUnavailableException("db down"));
 
         mockMvc.perform(get("/abc123"))

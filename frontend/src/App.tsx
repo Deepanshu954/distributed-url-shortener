@@ -1,12 +1,12 @@
 import { lazy, Suspense } from 'react';
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { ErrorBoundary } from '@/components/error-boundary';
 import { NavBar } from '@/components/nav-bar';
 import { Toaster } from '@/components/ui/sonner';
 
 import Landing from '@/pages/landing';
 
-// The landing page ships in the main bundle; the other pages (and recharts,
-// which only the link page uses) load on demand.
+// The landing page ships in the main bundle; the other pages load on demand.
 const Dashboard = lazy(() => import('@/pages/dashboard'));
 const LinkDetail = lazy(() => import('@/pages/link-detail'));
 const RedirectHandler = lazy(() => import('@/pages/redirect-handler'));
@@ -19,8 +19,6 @@ function PageLoading() {
     </div>
   );
 }
-
-import { ErrorBoundary } from '@/components/error-boundary';
 
 export default function App() {
   return (
@@ -43,11 +41,7 @@ export default function App() {
           <footer className="py-6 border-t border-border/40 mt-auto text-center text-sm text-muted-foreground bg-muted/20">
             <div className="container mx-auto px-4">
               <p className="flex items-center justify-center gap-2 flex-wrap text-xs">
-                <span>TinyScale Distributed Engine</span>
-                <span>•</span>
-                <span>40-bit Snowflake IDs</span>
-                <span>•</span>
-                <span>Murmur3 Consistent Hash Ring</span>
+                <span>TinyScale, an open-source URL shortener</span>
                 <span>•</span>
                 <a
                   href="https://github.com/Deepanshu954/distributed-url-shortener"

@@ -64,7 +64,7 @@ class KafkaEventPublisherTest {
         when(kafkaTemplate.send(eq("link-events"), anyString(), any(LinkEvent.class)))
                 .thenReturn((CompletableFuture) CompletableFuture.completedFuture(null));
 
-        LinkEvent event = LinkEvent.of(LinkEvent.Type.CREATED, "short3", 123L, "req3");
+        LinkEvent event = LinkEvent.of(LinkEvent.Type.CREATED, "short3", java.time.Instant.now(), "req3");
         publisher.publishLinkEvent(event);
 
         verify(kafkaTemplate).send("link-events", "short3", event);

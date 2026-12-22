@@ -7,10 +7,11 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ArrowLeft, ExternalLink, Copy, Check, Trash2, QrCode, Download } from 'lucide-react';
+import { ArrowLeft, ExternalLink, Copy, Check, Trash2, QrCode as QrIcon } from 'lucide-react';
 import { toast } from 'sonner';
-import { useState, useEffect, useRef } from 'react';
-import { QRCodeSVG } from 'qrcode.react';
+import { useState, useEffect } from 'react';
+import { QrCode } from '@/components/qr-code';
+import { useCopy } from '@/hooks/use-copy';
 import { getDirectShortUrl, formatShortUrlDisplay } from '@/lib/short-url';
 
 export default function LinkDetail() {
@@ -18,13 +19,12 @@ export default function LinkDetail() {
   const navigate = useNavigate();
 
   const { data: link, isLoading, isError } = useLink(code || '');
-  const { data: stats } = useLinkStats(code || '');
+  const { data: stats } = useLinkStats(code || '', { live: true });
   const deleteMutation = useDeleteLink();
   const updateMutation = useUpdateLink();
 
   const [longUrl, setLongUrl] = useState('');
-  const [copied, setCopied] = useState(false);
-  const qrRef = useRef<SVGSVGElement>(null);
+  const { copied, copy } = useCopy();
 
   useEffect(() => {
     if (link) {
@@ -57,42 +57,6 @@ export default function LinkDetail() {
 
   const shortUrl = getDirectShortUrl(link.shortCode, link.shortUrl);
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(shortUrl).then(
-      () => {
-        setCopied(true);
-        toast.success('Copied to clipboard');
-        setTimeout(() => setCopied(false), 2000);
-      },
-      () => toast.error('Failed to copy')
-    );
-  };
-
-  const downloadQrCode = () => {
-    const svg = qrRef.current;
-    if (!svg) return;
-    const svgData = new XMLSerializer().serializeToString(svg);
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    const img = new Image();
-    img.onload = () => {
-      canvas.width = 400;
-      canvas.height = 400;
-      if (ctx) {
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(img, 0, 0, 400, 400);
-        const pngFile = canvas.toDataURL('image/png');
-        const downloadLink = document.createElement('a');
-        downloadLink.download = `qr-${link.shortCode}.png`;
-        downloadLink.href = pngFile;
-        downloadLink.click();
-        toast.success('QR Code downloaded!');
-      }
-    };
-    img.src = 'data:image/svg+xml;base64,' + btoa(svgData);
-  };
-
   const handleDelete = () => {
     if (confirm(`Are you sure you want to delete /${link.shortCode}?`)) {
       deleteMutation.mutate(link.shortCode, {
@@ -124,7 +88,7 @@ export default function LinkDetail() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-border/50 pb-6">
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="icon" asChild className="h-9 w-9">
-            <Link to="/dashboard">
+            <Link to="/dashboard" aria-label="Back to the dashboard">
               <ArrowLeft className="h-5 w-5" />
             </Link>
           </Button>
@@ -144,7 +108,7 @@ export default function LinkDetail() {
         </div>
 
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={handleCopy} className="gap-1.5">
+          <Button variant="outline" size="sm" onClick={() => copy(shortUrl)} className="gap-1.5">
             {copied ? <Check className="h-4 w-4 text-emerald-500" /> : <Copy className="h-4 w-4" />}
             {copied ? 'Copied' : 'Copy'}
           </Button>
@@ -181,15 +145,16 @@ export default function LinkDetail() {
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground">Destination Long URL</Label>
+                <Label htmlFor="destination" className="text-xs text-muted-foreground">Destination</Label>
                 <div className="flex gap-2">
                   <Input
+                    id="destination"
                     value={longUrl}
                     onChange={(e) => setLongUrl(e.target.value)}
                     className="font-mono text-sm"
                   />
                   <Button variant="outline" size="icon" asChild className="shrink-0">
-                    <a href={link.longUrl} target="_blank" rel="noreferrer">
+                    <a href={link.longUrl} target="_blank" rel="noreferrer" aria-label="Open the destination">
                       <ExternalLink className="h-4 w-4" />
                     </a>
                   </Button>
@@ -221,33 +186,17 @@ export default function LinkDetail() {
           <Card className="bg-card/80 border-border/80">
             <CardHeader className="pb-2">
               <CardTitle className="text-base font-bold flex items-center gap-2">
-                <QrCode className="h-4 w-4 text-indigo-500" />
+                <QrIcon className="h-4 w-4 text-indigo-500" />
                 QR Code
               </CardTitle>
             </CardHeader>
-            <CardContent className="flex flex-col sm:flex-row items-center gap-4">
-              <div className="p-3 bg-white rounded-lg shadow-sm border shrink-0">
-                <QRCodeSVG
-                  ref={qrRef}
-                  value={shortUrl}
-                  size={120}
-                  level="H"
-                  includeMargin
-                />
-              </div>
-              <div className="space-y-2 text-center sm:text-left">
-                <p className="text-xs text-muted-foreground">
-                  Scan to immediately navigate to the shortened destination on mobile devices.
-                </p>
-                <Button variant="outline" size="sm" onClick={downloadQrCode} className="gap-1.5">
-                  <Download className="h-3.5 w-3.5" /> Download PNG
-                </Button>
-              </div>
+            <CardContent>
+              <QrCode url={shortUrl} code={link.shortCode} size={140} />
             </CardContent>
           </Card>
         </div>
 
-        {/* Right Column: Real-time Analytics */}
+        {/* Right column: statistics */}
         <div>
           {stats ? (
             <StatsChart stats={stats} />

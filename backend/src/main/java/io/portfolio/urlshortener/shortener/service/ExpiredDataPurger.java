@@ -69,7 +69,7 @@ public class ExpiredDataPurger {
     public void purge() {
         Instant now = clock.instant();
         Instant linkCutoff = now.minus(expiredLinkGrace);
-        Instant keyCutoff = now.minus(UrlService.IDEMPOTENCY_WINDOW);
+        Instant keyCutoff = now.minus(IdempotencyGuard.WINDOW);
         for (String shard : router.shards()) {
             try {
                 int links = router.executeWriteOnShard(shard, () -> urls.deleteExpiredBefore(linkCutoff));

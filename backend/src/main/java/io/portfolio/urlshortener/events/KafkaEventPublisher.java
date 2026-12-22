@@ -14,13 +14,21 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
+import java.util.UUID;
+
+/**
+ * Publishes events to Kafka, keyed by short code so the events of one link stay in order.
+ * Never blocks a request for longer than {@code max.block.ms} (250 ms), and not at all while the
+ * breaker is open: an event that cannot be sent is dropped and counted, the redirect goes on.
+ */
 @Component
 @Primary
 @ConditionalOnProperty(name = "app.kafka.enabled", havingValue = "true")
 public class KafkaEventPublisher implements EventPublisher {
+
     private static final Logger log = LoggerFactory.getLogger(KafkaEventPublisher.class);
     static final String BREAKER_NAME = "kafka-publisher";
-    
+
     private final KafkaTemplate<String, Object> kafkaTemplate;
     private final MeterRegistry meterRegistry;
     private final CircuitBreaker circuitBreaker;
@@ -33,51 +41,39 @@ public class KafkaEventPublisher implements EventPublisher {
 
     @Override
     public void publishClick(ClickEvent event) {
-        try {
-            circuitBreaker.executeSupplier(() -> kafkaTemplate.send("click-events", event.shortCode(), event))
-                .whenComplete((result, ex) -> {
-                    if (ex != null) {
-                        log.error("Failed to publish click event: {}", event.eventId(), ex);
-                        meterRegistry.counter("events.publish.total", "outcome", "error").increment();
-                    } else {
-                        meterRegistry.counter("events.publish.total", "outcome", "ok").increment();
-                    }
-                });
-        } catch (CallNotPermittedException e) {
-            countFallback();
-            meterRegistry.counter("events.publish.total", "outcome", "error").increment();
-            log.warn("Kafka circuit breaker open, dropping click event: {}", event.eventId());
-        } catch (Exception e) {
-            countFallback();
-            meterRegistry.counter("events.publish.total", "outcome", "error").increment();
-            log.warn("Kafka publisher degraded, dropping click event: {}", event.eventId(), e);
-        }
+        send(KafkaConfig.CLICKS, event.shortCode(), event, event.eventId());
     }
 
     @Override
     public void publishLinkEvent(LinkEvent event) {
+        send(KafkaConfig.LINKS, event.shortCode(), event, event.eventId());
+    }
+
+    private void send(String topic, String key, Object event, UUID eventId) {
         try {
-            circuitBreaker.executeSupplier(() -> kafkaTemplate.send("link-events", event.shortCode(), event))
-                .whenComplete((result, ex) -> {
-                    if (ex != null) {
-                        log.error("Failed to publish link event: {}", event.eventId(), ex);
-                        meterRegistry.counter("events.publish.total", "outcome", "error").increment();
-                    } else {
-                        meterRegistry.counter("events.publish.total", "outcome", "ok").increment();
-                    }
-                });
+            circuitBreaker.executeSupplier(() -> kafkaTemplate.send(topic, key, event))
+                    .whenComplete((result, e) -> {
+                        if (e == null) {
+                            count("ok");
+                        } else {
+                            count("error");
+                            log.error("{} not delivered: {}", topic, eventId, e);
+                        }
+                    });
         } catch (CallNotPermittedException e) {
-            countFallback();
-            meterRegistry.counter("events.publish.total", "outcome", "error").increment();
-            log.warn("Kafka circuit breaker open, dropping link event: {}", event.eventId());
-        } catch (Exception e) {
-            countFallback();
-            meterRegistry.counter("events.publish.total", "outcome", "error").increment();
-            log.warn("Kafka publisher degraded, dropping link event: {}", event.eventId(), e);
+            drop(topic, eventId, "circuit breaker open");
+        } catch (RuntimeException e) {
+            drop(topic, eventId, e.toString());
         }
     }
 
-    private void countFallback() {
+    private void drop(String topic, UUID eventId, String why) {
+        count("error");
         meterRegistry.counter("resilience.fallback.total", "breaker", BREAKER_NAME, "outcome", "fallback").increment();
+        log.warn("Kafka publisher degraded, dropping {} event {}: {}", topic, eventId, why);
+    }
+
+    private void count(String outcome) {
+        meterRegistry.counter("events.publish.total", "outcome", outcome).increment();
     }
 }

@@ -4,24 +4,22 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * CONTRACT — frozen post-M0. Link lifecycle event schema, version 1.
+ * Something happened to a link. Consumers deduplicate on {@code eventId}, like {@link ClickEvent}.
  *
- * <p>Feeds the control-DB user_links index asynchronously (replaces the
- * dual-write from the create path — ADR-008) and fans out cache invalidation.
- * Same idempotency mechanism as {@link ClickEvent}: consumer dedupes on
- * {@code eventId}.
+ * @param timestamp when it happened. For CREATED this is the link's creation time, so every
+ *                  click on the new link is later and every click on a previous link with the
+ *                  same alias is earlier.
  */
 public record LinkEvent(
         UUID eventId,
         Type type,
         String shortCode,
-        Long userId,
         Instant timestamp,
         String requestId) {
 
     public enum Type { CREATED, UPDATED, DELETED }
 
-    public static LinkEvent of(Type type, String shortCode, Long userId, String requestId) {
-        return new LinkEvent(UUID.randomUUID(), type, shortCode, userId, Instant.now(), requestId);
+    public static LinkEvent of(Type type, String shortCode, Instant timestamp, String requestId) {
+        return new LinkEvent(UUID.randomUUID(), type, shortCode, timestamp, requestId);
     }
 }

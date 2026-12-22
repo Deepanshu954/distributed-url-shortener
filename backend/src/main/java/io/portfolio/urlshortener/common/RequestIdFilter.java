@@ -12,29 +12,36 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
+/**
+ * Gives every request one ID, used in the response header, the logs (MDC) and the events it
+ * causes. A caller's X-Request-Id is kept if it is short and plain; anything else is replaced,
+ * because the value ends up in logs and Kafka messages.
+ */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class RequestIdFilter extends OncePerRequestFilter {
 
-    private static final String REQUEST_ID_HEADER = "X-Request-Id";
-    private static final String MDC_KEY = "requestId";
+    /** Request attribute holding the ID, for controllers. */
+    public static final String ATTRIBUTE = "requestId";
+    static final String HEADER = "X-Request-Id";
+    private static final Pattern ACCEPTED = Pattern.compile("^[A-Za-z0-9._-]{1,64}$");
 
     @Override
-    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        
-        String requestId = request.getHeader(REQUEST_ID_HEADER);
-        if (requestId == null || requestId.isEmpty()) {
+        String requestId = request.getHeader(HEADER);
+        if (requestId == null || !ACCEPTED.matcher(requestId).matches()) {
             requestId = UUID.randomUUID().toString();
         }
-
-        MDC.put(MDC_KEY, requestId);
+        request.setAttribute(ATTRIBUTE, requestId);
+        response.setHeader(HEADER, requestId);
+        MDC.put(ATTRIBUTE, requestId);
         try {
-            response.setHeader(REQUEST_ID_HEADER, requestId);
-            filterChain.doFilter(request, response);
+            chain.doFilter(request, response);
         } finally {
-            MDC.remove(MDC_KEY);
+            MDC.remove(ATTRIBUTE);
         }
     }
 }

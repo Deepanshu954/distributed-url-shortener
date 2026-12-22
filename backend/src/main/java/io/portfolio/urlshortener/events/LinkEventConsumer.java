@@ -1,52 +1,51 @@
 package io.portfolio.urlshortener.events;
 
-import io.portfolio.urlshortener.analytics.entity.LinkStats;
+import io.portfolio.urlshortener.analytics.repository.DailyClicksRepository;
 import io.portfolio.urlshortener.analytics.repository.LinkStatsRepository;
 import io.portfolio.urlshortener.analytics.repository.RawLinkEventRepository;
 import io.portfolio.urlshortener.contracts.LinkEvent;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Keeps statistics in step with links: a new link starts at zero even if its alias was used
+ * before, and a deleted link's clicks are forgotten. The cache is not touched here; UrlService
+ * writes it right after the database.
+ */
 @Component
 public class LinkEventConsumer {
-    private static final Logger log = LoggerFactory.getLogger(LinkEventConsumer.class);
 
-    private final RawLinkEventRepository rawLinkEventRepository;
-    private final LinkStatsRepository linkStatsRepository;
+    private final RawLinkEventRepository processed;
+    private final LinkStatsRepository stats;
+    private final DailyClicksRepository daily;
 
-    public LinkEventConsumer(RawLinkEventRepository rawLinkEventRepository,
-                             LinkStatsRepository linkStatsRepository) {
-        this.rawLinkEventRepository = rawLinkEventRepository;
-        this.linkStatsRepository = linkStatsRepository;
+    public LinkEventConsumer(RawLinkEventRepository processed, LinkStatsRepository stats, DailyClicksRepository daily) {
+        this.processed = processed;
+        this.stats = stats;
+        this.daily = daily;
     }
 
-    @KafkaListener(topics = "link-events", groupId = "link-index", autoStartup = "${app.kafka.enabled:false}")
+    @KafkaListener(topics = KafkaConfig.LINKS, groupId = "link-index", autoStartup = "${app.kafka.enabled:false}")
     @Transactional("analyticsTransactionManager")
     public void consume(LinkEvent event) {
-        log.debug("Consumed link event: {}", event.eventId());
-        int rows = rawLinkEventRepository.insertIgnore(event.eventId(), event.timestamp());
-        if (rows == 0) {
-            log.debug("Skipped duplicate link event: {}", event.eventId());
-            return;
+        if (processed.insertIgnore(event.eventId(), event.timestamp()) == 0) {
+            return; // redelivered
         }
-
-        switch (event.type()) {
+        String code = event.shortCode();
+        boolean cleared = switch (event.type()) {
             case CREATED -> {
-                log.debug("Link created: {}", event.shortCode());
-                if (linkStatsRepository != null && !linkStatsRepository.existsById(event.shortCode())) {
-                    try {
-                        linkStatsRepository.save(new LinkStats(event.shortCode(), 0, null, null));
-                    } catch (Exception ignored) {
-                    }
-                }
+                stats.insertIfAbsent(code);
+                yield stats.startCounting(code, event.timestamp()) == 1;
             }
-            // The cache is not touched here: UrlService writes it through right after
-            // the write. Evicting later (asynchronously) would send the next redirect
-            // to a replica that may not have the write yet.
-            case UPDATED, DELETED -> log.debug("Link {}: {}", event.type(), event.shortCode());
+            case DELETED -> {
+                stats.insertIfAbsent(code);
+                yield stats.forget(code, event.timestamp()) == 1;
+            }
+            case UPDATED -> false;
+        };
+        if (cleared) {
+            daily.deleteAllOf(code);
         }
     }
 }

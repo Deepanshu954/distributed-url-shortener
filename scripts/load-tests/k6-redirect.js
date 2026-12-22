@@ -8,7 +8,7 @@
 //        RATELIMIT_ENABLED=false docker compose -f docker/docker-compose.yml up -d --build
 //   2. Run:
 //        k6 run -e BASE_URL=http://localhost -e RATE=200 -e DURATION=5m -e LINKS=50 scripts/load-tests/k6-redirect.js
-//   3. Record the machine, settings and k6 summary (p50/p95/p99, failed rate, iterations/s).
+//   3. Record the machine, settings and k6 summary (docs/load-test.md has the last recorded run).
 //
 // The thresholds below are targets that make the run pass or fail; they are not results.
 
@@ -41,8 +41,9 @@ export const options = {
     },
   },
   thresholds: {
-    'http_req_failed{phase:measure}': ['rate<0.01'],
-    'http_req_duration{phase:measure}': ['p(95)<250'],
+    'http_req_failed{phase:measure}': [`rate<${__ENV.MAX_FAILED || 0.01}`],
+    'http_req_duration{phase:measure}': [`p(95)<${__ENV.MAX_P95_MS || 250}`],
+    checks: ['rate>0.999'],
   },
   summaryTrendStats: ['avg', 'p(50)', 'p(95)', 'p(99)', 'max'],
 };

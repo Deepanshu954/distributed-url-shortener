@@ -16,9 +16,8 @@ import java.util.TreeMap;
  * owned by the first vnode at or clockwise after its hash (ceiling entry,
  * wrapping to the first entry).
  *
- * <p>Keys are arbitrary strings — usually short codes, but Track A also routes
- * idempotency keys through the same ring (same key → same shard, so client
- * retries land where the first attempt wrote).
+ * <p>Keys are arbitrary strings: short codes, and idempotency keys, which go through the same
+ * ring so that a client's retries land where the first attempt wrote.
  *
  * <p>{@code murmur3_32_fixed} is stable across JVM restarts and versions
  * (unlike the deprecated {@code murmur3_32}), so assignments are deterministic

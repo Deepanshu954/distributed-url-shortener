@@ -3,10 +3,7 @@ package io.portfolio.urlshortener.contracts.stubs;
 import io.portfolio.urlshortener.contracts.RateLimiter;
 import org.springframework.stereotype.Component;
 
-/**
- * STUB — allows everything. Also reused (intentionally) as the implementation
- * behind the {@code ratelimit.enabled=false} load-test toggle.
- */
+/** Allows everything. Used when {@code ratelimit.enabled=false} (local runs, load tests). */
 @Component
 public class AllowAllRateLimiter implements RateLimiter {
 

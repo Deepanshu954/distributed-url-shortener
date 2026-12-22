@@ -7,10 +7,12 @@
 #     Kafka, Prometheus and the internal load balancer stay on the private network.
 #   - Grafana: anonymous users are read-only; admin password is required.
 #   - Short URLs use https://$DOMAIN.
-# Required in docker/.env: DOMAIN, GRAFANA_ADMIN_PASSWORD.
+#   - Databases have their own passwords (server-setup.sh generates them).
+# Required in docker/.env: DOMAIN, GRAFANA_ADMIN_PASSWORD, DB_PASSWORD, REPLICATION_PASSWORD.
 
 x-app-prod-env: &app-prod-env
   APP_BASE_URL: https://${DOMAIN:?set DOMAIN in docker/.env}
+  ANALYTICS_DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in docker/.env}
 
 services:
   app1:
@@ -20,7 +22,11 @@ services:
 
   nginx: { ports: !reset [], restart: unless-stopped }
   frontend: { ports: !reset [], restart: unless-stopped }
-  shard1-primary: { ports: !reset [], restart: unless-stopped }
+  shard1-primary:
+    ports: !reset []
+    restart: unless-stopped
+    environment:
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?set REPLICATION_PASSWORD in docker/.env}
   shard1-replica: { ports: !reset [], restart: unless-stopped }
   shard2-primary: { ports: !reset [], restart: unless-stopped }
   shard2-replica: { ports: !reset [], restart: unless-stopped }

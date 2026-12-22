@@ -20,9 +20,9 @@ public class OpenApiConfig {
                 .info(new Info()
                         .title("TinyScale Distributed URL Shortener API")
                         .version("2.0.0")
-                        .description("High-concurrency, zero-friction distributed URL shortening engine featuring " +
-                                "Twitter Snowflake 64-bit ID generation, Murmur3 consistent hashing, " +
-                                "stampede-proof Redis cache-aside, token-bucket rate limiting, and asynchronous click telemetry.")
+                        .description("Distributed URL shortener: 40-bit Snowflake-style IDs, 7-character Base58 codes, " +
+                                "a Murmur3 consistent-hash ring over PostgreSQL shards, a Redis cache with a " +
+                                "stampede lock, token-bucket rate limits and asynchronous click counting.")
                         .contact(new Contact()
                                 .name("Engineering Team")
                                 .url("https://github.com/Deepanshu954/distributed-url-shortener"))

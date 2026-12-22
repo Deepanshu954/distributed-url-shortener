@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-/** Aliases the backend reserves (they would shadow API or ops routes). */
+/** Aliases the backend reserves (UrlValidator.RESERVED_ALIASES): paths of the API, the server or this app. */
 const restrictedAliases = [
   'api',
   'auth',
@@ -11,6 +11,11 @@ const restrictedAliases = [
   'health',
   'admin',
   'v3',
+  'error',
+  'assets',
+  'dashboard',
+  'links',
+  'learn',
 ];
 
 export const normalizeUrl = (url: string) => {

@@ -125,4 +125,16 @@ class RequestIdFilterTest {
 
         assertThat(MDC.get(MDC_KEY)).isNull();
     }
+
+    @Test
+    void oversizedOrStrangeHeadersAreReplaced() throws ServletException, IOException {
+        for (String bad : new String[]{"a".repeat(65), "x y", "id\"},{\"level\":\"ERROR", "<script>"}) {
+            MockHttpServletRequest req = new MockHttpServletRequest("GET", "/abc123");
+            req.addHeader(HEADER, bad);
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            filter.doFilter(req, res, new MockFilterChain());
+            assertThat(UUID.fromString(res.getHeader(HEADER))).isNotNull();
+            assertThat(req.getAttribute(RequestIdFilter.ATTRIBUTE)).isEqualTo(res.getHeader(HEADER));
+        }
+    }
 }

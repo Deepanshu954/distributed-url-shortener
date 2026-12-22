@@ -28,6 +28,11 @@ public abstract class ShardRouterContractTest {
     }
 
     @Test
+    void executeReadPrimaryReturnsSupplierResult() {
+        assertThat(router().<Integer>executeReadPrimary("k", () -> 7)).isEqualTo(7);
+    }
+
+    @Test
     void executeReadReturnsSupplierResult() {
         assertThat(router().<Integer>executeRead("k", () -> 42)).isEqualTo(42);
     }

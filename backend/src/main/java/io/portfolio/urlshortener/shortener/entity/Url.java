@@ -3,14 +3,18 @@ package io.portfolio.urlshortener.shortener.entity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
+import org.springframework.data.domain.Persistable;
 
 import java.time.Instant;
 import java.util.Objects;
 
 @Entity
 @Table(name = "links")
-public class Url {
+public class Url implements Persistable<Long> {
 
     @Id
     @Column(name = "id", nullable = false, updatable = false)
@@ -21,9 +25,6 @@ public class Url {
 
     @Column(name = "long_url", nullable = false, length = 8192)
     private String longUrl;
-
-    @Column(name = "user_id")
-    private Long userId;
 
     @Column(name = "manage_token", length = 64)
     private String manageToken;
@@ -37,21 +38,42 @@ public class Url {
     @Column(name = "is_custom_alias", nullable = false)
     private boolean isCustomAlias;
 
+    /**
+     * True until this object has been stored. IDs are assigned by us, not by the database, so
+     * without this Spring Data would treat every new link as an existing one and
+     * {@code save()} would UPDATE the row that already has this ID (two nodes sharing a
+     * NODE_ID would overwrite each other's links). A true INSERT fails on the primary key instead.
+     */
+    @Transient
+    private boolean isNew;
+
     protected Url() {
     }
 
-    public Url(Long id, String shortCode, String longUrl, Long userId, String manageToken,
+    public Url(Long id, String shortCode, String longUrl, String manageToken,
                Instant createdAt, Instant expiresAt, boolean isCustomAlias) {
         this.id = id;
         this.shortCode = shortCode;
         this.longUrl = longUrl;
-        this.userId = userId;
         this.manageToken = manageToken;
         this.createdAt = createdAt;
         this.expiresAt = expiresAt;
         this.isCustomAlias = isCustomAlias;
+        this.isNew = true;
     }
 
+    @PostLoad
+    @PostPersist
+    void markStored() {
+        this.isNew = false;
+    }
+
+    @Override
+    public boolean isNew() {
+        return isNew;
+    }
+
+    @Override
     public Long getId() {
         return id;
     }
@@ -68,16 +90,8 @@ public class Url {
         this.longUrl = longUrl;
     }
 
-    public Long getUserId() {
-        return userId;
-    }
-
     public String getManageToken() {
         return manageToken;
-    }
-
-    public void setManageToken(String manageToken) {
-        this.manageToken = manageToken;
     }
 
     public Instant getCreatedAt() {

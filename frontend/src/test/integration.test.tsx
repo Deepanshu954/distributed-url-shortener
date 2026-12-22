@@ -1,4 +1,6 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { server } from './mocks/server';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClientProvider, QueryClient } from '@tanstack/react-query';
@@ -79,9 +81,22 @@ describe('Frontend Integration Tests', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText(/Click Performance/i)).toBeInTheDocument();
-      expect(screen.getByText(/10/i)).toBeInTheDocument();
+      expect(screen.getByText('Clicks per day')).toBeInTheDocument();
+      expect(screen.getByText('10')).toBeInTheDocument();
+      expect(screen.getByText(/: 7 clicks$/)).toBeInTheDocument(); // today's bar
     });
+  });
+
+  it('A link that is already gone can still be removed from the dashboard', async () => {
+    localStorage.setItem('my_shortened_links', JSON.stringify([{
+      shortCode: 'gone123', shortUrl: 'http://localhost:8080/gone123', longUrl: 'https://example.com/gone',
+      createdAt: '2023-01-01T00:00:00Z', expiresAt: null, manageToken: 'tok',
+    }]));
+    server.use(http.delete('*/api/links/gone123', () => HttpResponse.json({ error: 'not found' }, { status: 404 })));
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderWithProviders(<App />, { route: '/dashboard' });
+    await userEvent.setup().click(await screen.findByRole('button', { name: /Delete gone123/i }));
+    await waitFor(() => expect(screen.queryByText('gone123')).not.toBeInTheDocument());
   });
 
   it('Landing page handles rate limit (429) errors gracefully', async () => {

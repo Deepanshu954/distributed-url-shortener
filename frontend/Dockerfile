@@ -1,5 +1,5 @@
 # Multi-stage: build React/Vite app with Node, serve with Nginx
-FROM node:20-alpine AS build
+FROM node:22-alpine AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci

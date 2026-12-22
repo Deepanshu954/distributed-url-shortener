@@ -7,6 +7,7 @@ import jakarta.persistence.Table;
 
 import java.time.Instant;
 
+/** Written with SQL updates only (see the repository), read as an entity. */
 @Entity
 @Table(name = "link_stats")
 public class LinkStats {
@@ -24,14 +25,11 @@ public class LinkStats {
     @Column(name = "last_referrer", length = 1024)
     private String lastReferrer;
 
-    protected LinkStats() {
-    }
+    /** Earlier clicks belong to a previous link with this alias; null = count everything. */
+    @Column(name = "counted_since")
+    private Instant countedSince;
 
-    public LinkStats(String shortCode, long clickCount, Instant lastClickAt, String lastReferrer) {
-        this.shortCode = shortCode;
-        this.clickCount = clickCount;
-        this.lastClickAt = lastClickAt;
-        this.lastReferrer = lastReferrer;
+    protected LinkStats() {
     }
 
     public String getShortCode() {

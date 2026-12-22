@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * CONTRACT — frozen post-M0. Routes an operation to the shard owning {@code key}.
+ * Routes an operation to the shard owning {@code key}.
  *
  * <p>The routing key is always the short code (never user id): the redirect hot
  * path must resolve its shard with zero lookups (ADR-002).
@@ -24,6 +24,14 @@ public interface ShardRouter {
     <T> T executeWrite(String key, Supplier<T> operation);
 
     <T> T executeRead(String key, Supplier<T> operation);
+
+    /**
+     * Reads the shard primary, for reads that must see the latest write (a replica lags behind):
+     * idempotency checks, and an owner looking at a link they just changed.
+     */
+    default <T> T executeReadPrimary(String key, Supplier<T> operation) {
+        return executeWrite(key, operation);
+    }
 
     /** Name of the shard that owns {@code key} (for metrics/tests). */
     String shardFor(String key);

@@ -27,10 +27,6 @@ import java.util.Map;
  * ({@code initializationFailTimeout=-1}) because a replica may still be
  * running {@code pg_basebackup} when the app starts — reads simply fall back
  * to the primary until it catches up.
- *
- * <p>The control DB (users/auth, Track C, ADR-010) is NOT routed through the
- * ring and is not configured here; it needs its own explicitly qualified
- * datasource beans.
  */
 @Configuration
 @ConditionalOnProperty(prefix = "app.sharding", name = "enabled", havingValue = "true")

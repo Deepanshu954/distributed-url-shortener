@@ -122,7 +122,12 @@ export const useDeleteLink = () => {
 
   return useMutation({
     mutationFn: async (code: string) => {
-      await api.delete(`/api/links/${code}`, { headers: manageHeaders(code) });
+      try {
+        await api.delete(`/api/links/${code}`, { headers: manageHeaders(code) });
+      } catch (err) {
+        // Already gone (expired, or the demo restarted): only our own list still has it.
+        if ((err as { response?: { status?: number } }).response?.status !== 404) throw err;
+      }
       removeLocalLink(code);
     },
     onSuccess: (_, code) => {
