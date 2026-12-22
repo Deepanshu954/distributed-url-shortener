@@ -27,7 +27,7 @@ import java.util.Map;
 
 /**
  * Topics, and what happens to a message that cannot be processed: a temporary failure (the
- * analytics database is down) is retried for about 30 seconds; a message that still fails, or that
+ * analytics database is down) is retried for about 25 seconds; a message that still fails, or that
  * is not valid JSON at all, moves to {@code <topic>.DLT} so the ones behind it can continue.
  */
 @Configuration
