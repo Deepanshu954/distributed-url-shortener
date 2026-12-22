@@ -39,7 +39,7 @@ export default function App() {
             </Suspense>
           </main>
           <footer className="py-6 border-t border-border/40 mt-auto text-center text-sm text-muted-foreground bg-muted/20">
-            <div className="container mx-auto px-4">
+            <div className="w-full max-w-[1400px] mx-auto px-4">
               <p className="flex items-center justify-center gap-2 flex-wrap text-xs">
                 <span>TinyScale, an open-source URL shortener</span>
                 <span>•</span>

@@ -6,14 +6,14 @@ export function NavBar() {
   const location = useLocation();
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-border/40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-      <div className="container flex h-16 items-center justify-between px-4 sm:px-8 max-w-6xl mx-auto">
+    <header className="sticky top-0 z-50 w-full border-b border-border/40 bg-background/95 backdrop-blur-sm supports-[backdrop-filter]:bg-background/60">
+      <div className="w-full flex h-16 items-center justify-between px-4 sm:px-8 max-w-6xl mx-auto">
         <Link to="/" className="flex shrink-0 items-center gap-2.5 font-extrabold text-xl tracking-tight transition-opacity hover:opacity-90">
-          <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-indigo-600 via-purple-600 to-pink-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/20">
+          <div className="h-9 w-9 rounded-xl bg-linear-to-tr from-indigo-600 via-purple-600 to-pink-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/20">
             <Link2 className="h-5 w-5" />
           </div>
           <div className="flex flex-col">
-            <span className="bg-gradient-to-r from-foreground to-muted-foreground bg-clip-text text-transparent">
+            <span className="bg-linear-to-r from-foreground to-muted-foreground bg-clip-text text-transparent">
               TinyScale
             </span>
             <span className="hidden sm:block text-[10px] text-muted-foreground font-mono uppercase tracking-wider -mt-1">
