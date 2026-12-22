@@ -9,7 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
+import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.TopicBuilder;
@@ -20,7 +20,7 @@ import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.kafka.support.ExponentialBackOffWithMaxRetries;
 import org.springframework.kafka.support.serializer.DelegatingByTypeSerializer;
-import org.springframework.kafka.support.serializer.JsonSerializer;
+import org.springframework.kafka.support.serializer.JacksonJsonSerializer;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -59,8 +59,8 @@ public class KafkaConfig implements DisposableBean {
         // Its own producer: a message that was not JSON must be forwarded as the bytes it was.
         Map<Class<?>, org.apache.kafka.common.serialization.Serializer<?>> serializers = new LinkedHashMap<>();
         serializers.put(byte[].class, new ByteArraySerializer());
-        serializers.put(Object.class, new JsonSerializer<>());
-        deadLetterProducers = new DefaultKafkaProducerFactory<>(properties.buildProducerProperties(null),
+        serializers.put(Object.class, new JacksonJsonSerializer<>());
+        deadLetterProducers = new DefaultKafkaProducerFactory<>(properties.buildProducerProperties(),
                 new StringSerializer(), new DelegatingByTypeSerializer(serializers, true));
         DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(new KafkaTemplate<>(deadLetterProducers),
                 (record, e) -> {

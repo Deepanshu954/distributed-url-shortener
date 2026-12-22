@@ -11,7 +11,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * as the context root, so anything added here loads in every web test.
  */
 @SpringBootApplication(exclude = {
-        org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration.class
+        org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration.class
 })
 @ConfigurationPropertiesScan
 @EnableScheduling
