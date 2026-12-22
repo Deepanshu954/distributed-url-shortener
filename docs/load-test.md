@@ -61,3 +61,13 @@ scripts/load-tests/failure-test.sh
 |---|---:|---:|---:|---:|
 | 500/s for 60 s | 0 of 30,001 | 2.3 ms | 7.8 ms | 17 ms |
 | 300/s while parts die | 0 of 13,766 | 1.0 ms | 5.8 ms | 1.2 s |
+
+Everything above ran on Spring Boot 3.3.5. After the upgrade to 4.2.1,
+[run 51085427977](https://github.com/Deepanshu954/distributed-url-shortener/actions/runs/51085427977):
+
+| Test | Failed | p50 | p95 | p99 |
+|---|---:|---:|---:|---:|
+| 500/s for 60 s | 0 of 30,001 | 1.3 ms | 4.2 ms | 7.7 ms |
+| 300/s while parts die | 0 of 13,565 | 1.1 ms | 7.4 ms | 1.3 s |
+
+Single runs on shared machines: they show that nothing broke, not that one version is faster.
