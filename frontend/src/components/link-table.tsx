@@ -1,7 +1,7 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useDeleteLink, getLocalLinks, manageErrorMessage, type LinkItem } from '@/hooks/use-links';
+import { useCopy } from '@/hooks/use-copy';
 import { useLinkStats } from '@/hooks/use-stats';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
@@ -13,19 +13,7 @@ import { getDirectShortUrl } from '@/lib/short-url';
 function LinkRow({ item }: { item: LinkItem }) {
   const { data: stats } = useLinkStats(item.shortCode);
   const deleteMutation = useDeleteLink();
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = () => {
-    const shortUrl = getDirectShortUrl(item.shortCode, item.shortUrl);
-    navigator.clipboard.writeText(shortUrl).then(
-      () => {
-        setCopied(true);
-        toast.success('Direct short link copied to clipboard');
-        setTimeout(() => setCopied(false), 2000);
-      },
-      () => toast.error('Failed to copy')
-    );
-  };
+  const { copied, copy } = useCopy();
 
   const handleDelete = () => {
     if (confirm(`Are you sure you want to delete /${item.shortCode}?`)) {
@@ -41,7 +29,7 @@ function LinkRow({ item }: { item: LinkItem }) {
       <TableCell className="font-medium">
         <div className="flex items-center gap-2">
           <span className="font-mono text-primary font-bold">{item.shortCode}</span>
-          <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-foreground" onClick={handleCopy}>
+          <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-foreground" aria-label={`Copy ${item.shortCode}`} onClick={() => copy(getDirectShortUrl(item.shortCode, item.shortUrl))}>
             {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3 w-3" />}
           </Button>
         </div>
@@ -78,6 +66,7 @@ function LinkRow({ item }: { item: LinkItem }) {
         <Button
           variant="ghost"
           size="sm"
+          aria-label={`Delete ${item.shortCode}`}
           onClick={handleDelete}
           disabled={deleteMutation.isPending}
           className="h-8 px-2 text-destructive hover:text-destructive hover:bg-destructive/10"

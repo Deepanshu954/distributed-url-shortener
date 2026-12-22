@@ -1,43 +1,22 @@
-# Distributed URL Shortener - Frontend
+# TinyScale web app
 
-This is the frontend single-page application (SPA) for the Distributed URL Shortener project.
+React 19, TypeScript, Vite and Tailwind CSS (shadcn/ui components). TanStack Query talks to the API; pages live
+behind `#`, so any static host can serve it.
 
-## Technologies
+```bash
+npm ci
+npm run dev      # http://localhost:5173, sends /api and short links to http://localhost:8080
+npm test         # Vitest, Testing Library, and MSW standing in for the API
+npm run lint
+npm run build    # dist/
+```
 
-- **Framework**: React 19 + Vite + TypeScript
-- **Styling**: Tailwind CSS (v3) + shadcn/ui
-- **State Management**: Zustand (Auth) + React Query (API data caching)
-- **Routing**: React Router v7
-- **Forms & Validation**: React Hook Form + Zod
-- **Testing**: Vitest + Testing Library + MSW
+| Build variable | Default | What |
+|---|---|---|
+| `VITE_API_BASE_URL` | same origin | Address of the API, when it is hosted elsewhere |
+| `VITE_SITE_URL` | `https://deepanshu954.me/` | Public address, for link previews and the sitemap |
 
-## Getting Started
+There are no accounts. Links created in a browser are kept in its `localStorage` together with their manage
+tokens, which the API needs to change or delete them (`src/hooks/use-links.ts`).
 
-1. **Install dependencies**:
-   ```bash
-   npm install
-   ```
-
-2. **Run development server**:
-   ```bash
-   npm run dev
-   ```
-   The application proxy is configured in `vite.config.ts` to forward `/api` and short URLs to the backend at `http://localhost:8080` (or the URL specified by `VITE_API_BASE_URL`).
-
-3. **Build for production**:
-   ```bash
-   npm run build
-   ```
-
-4. **Run tests**:
-   ```bash
-   npm run test
-   ```
-
-## Key Features
-
-- JWT Authentication (Memory stored access token, localStorage refresh token)
-- Automatic token rotation via Axios interceptors
-- Centralized 429 Rate Limit handling via Axios interceptors + Toast notifications
-- Clean UI using `shadcn/ui` components
-- Responsive Link Dashboard and Statistics charting with `recharts`
+`public/learn/` is generated (a separate project's build); do not edit it here.

@@ -4,61 +4,55 @@
 [![Deploy](https://github.com/Deepanshu954/distributed-url-shortener/actions/workflows/deploy.yml/badge.svg)](https://github.com/Deepanshu954/distributed-url-shortener/actions)
 [![Live Demo](https://img.shields.io/badge/Demo-deepanshu954.me-blueviolet?logo=github)](https://deepanshu954.me/)
 [![Release](https://img.shields.io/github/v/release/Deepanshu954/distributed-url-shortener?color=purple&logo=github)](https://github.com/Deepanshu954/distributed-url-shortener/releases/tag/v2.0.0)
-[![Java](https://img.shields.io/badge/Java-17%2B%20%7C%2021%2B%20%7C%2025-orange?logo=openjdk)](https://openjdk.org/)
+[![Java](https://img.shields.io/badge/Java-21-orange?logo=openjdk)](https://openjdk.org/)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3.5-brightgreen?logo=springboot)](https://spring.io/projects/spring-boot)
 [![React](https://img.shields.io/badge/React-19.2-blue?logo=react)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.0-blue?logo=typescript)](https://www.typescriptlang.org/)
-[![Tests](https://img.shields.io/badge/Tests-267%20Backend%20%2B%2016%20Vitest%20Passed-emerald)](https://github.com/Deepanshu954/distributed-url-shortener)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue)](LICENSE)
 
-**TinyScale** is an enterprise-grade, distributed URL shortening and real-time link analytics platform designed for extreme read throughput, high availability, and horizontal scalability. Built with a distributed systems architecture featuring **compact 40-bit Snowflake-style ID generation**, **readable 7-character Base58 codes**, **Murmur3 Consistent Hashing with virtual nodes**, **Anti-Stampede Cache-Aside with Redis mutex locks**, and an **asynchronous click telemetry pipeline**.
+**TinyScale** turns long URLs into 7-character links, redirects, and counts clicks per day. It is built as a small distributed
+system: links are sharded over PostgreSQL databases, popular ones are answered from Redis, clicks travel through Kafka, and
+redirects keep working when any one of these stops.
 
-Zero friction: Runs **100% natively without Docker** for local development, deploys as a **13-container distributed cluster**, and offers **live GitHub Pages demo** and **GitHub Actions CI/CD**.
-
----
-
-## ⚡ Key Architectural Features
-
-1. **Compact Snowflake-style Distributed ID Generation**
-   - 40-bit time-ordered unique IDs (`28 bits seconds | 4 bits node ID | 8 bits sequence`): ~8.5 years from a 2026 epoch, 16 nodes, 256 IDs/second per node (4,096/s cluster-wide), with zero database coordination.
-   - Sized deliberately: the classic 64-bit layout (4,096 IDs per *millisecond* per node) would need 11-character codes; 40 bits fit in **7 Base58 characters** (2^40 ≈ 1.10 T < 58^7 ≈ 2.21 T). Widths are constants, so rebalancing for more scale is a one-line change.
-   - Short codes: each ID goes through a keyed 4-round **Feistel permutation** over the 40-bit space, then fixed-width **Base58** (no look-alike `0 O I l`). A Feistel network is a bijection, so codes are **unique by construction** (no collisions, no retries, no "used IDs" table), and consecutive IDs give unrelated-looking codes (not enumerable).
-
-2. **Murmur3 Consistent Hash Ring with 150 Virtual Nodes**
-   - Measured on 100k keys: 50.6% / 49.4% across two shards; adding a third shard moves 30.4% of keys (ideal 1/3), all of them to the new shard.
-   - Writes go to each shard's primary, reads to its streaming replica (one retry on the primary if the replica is unreachable), each shard behind its own circuit breaker.
-
-3. **Stampede-Proof Cache-Aside Pattern**
-   - Redis cache-aside for hot redirects; a cached redirect makes zero database queries.
-   - Prevents cache stampedes (dogpiling) with an atomic `SET NX PX` lock; caches "not found" for 60 s against scanners.
-   - Randomised TTL jitter ($\pm 10\%$) against synchronized expiry; write-through after create/update/delete so a lagging replica can't plant stale entries.
-
-4. **Non-Blocking Asynchronous Click Analytics**
-   - The redirect returns immediately; clicks are published as events and aggregated asynchronously.
-   - Kafka (keyed by short code, 6 partitions) with an idempotent consumer: a dedup table on the event ID gives exactly-once *effect* over at-least-once delivery. Without Kafka, a bounded in-process pipeline feeds the same consumer.
-
-5. **Token Bucket Distributed Rate Limiter**
-   - Per-client token buckets in one atomic Redis Lua script (writes 10/min, redirects 100/min), with proxy-aware client-IP resolution, a circuit breaker, and an in-memory fallback (`RATELIMIT_LOCAL_FALLBACK=true`) when Redis is unreachable.
-
-6. **Full-Featured Modern Web Dashboard**
-   - React 19, TypeScript, Tailwind CSS, TanStack Query and Recharts; route-level code splitting keeps the first load small.
-   - Client-side QR codes with PNG export, click counts and last referrer per link, editing and deletion with the link's manage token.
-   - Retries with a "waking up" notice while the free API cold-starts.
-
-7. **Data Lifecycle**
-   - An hourly job purges links that expired more than a day ago and idempotency keys past their 24 h window, on every shard, with indexes on both timestamp columns (`V2` migration).
+It runs three ways: on a laptop without installing a database, as a 13-container Docker Compose stack, and as a
+[free live demo](https://deepanshu954.me).
 
 ---
 
-## 🚀 1-Click Zero-Docker Quick Start
+## ⚡ How it works
 
-You can boot the entire full-stack application (Backend + Frontend) in seconds with **zero Docker requirement**:
+1. **IDs without a central counter.** 40 bits: seconds since 2026, node number, sequence. That is 256 links per second and node, for up to 16 nodes, until mid-2034. A reversible (Feistel) permutation and Base58 turn each ID into a 7-character code: never a collision, and neighbours look unrelated. Nodes lease their number in Redis (`NODE_ID=auto`).
+2. **Sharding by consistent hashing.** A Murmur3 ring with 150 virtual nodes per shard. Over 100,000 keys: 50.6% / 49.4% on two shards; a third shard moves 30.4% of the keys instead of nearly all. Writes go to a shard's primary, redirects to its replica, and to the primary if the replica is down.
+3. **A cache that does not go stale.** Redirects read Redis first. Edits overwrite the entry; redirects only fill an empty one, so a slow reader cannot put an old destination back. One request reloads a missing key while the others wait. Unknown codes are remembered for 60 seconds.
+4. **Clicks counted in the background, exactly once.** The redirect publishes an event and answers. The consumer remembers event IDs, so a redelivered message is not counted twice. Messages that cannot be processed go to a dead-letter topic.
+5. **Limits per client.** Token buckets in one atomic Redis script: 10 writes, 100 redirects and 300 reads per minute.
+6. **Safe retries.** With an `Idempotency-Key`, repeated and even simultaneous requests create one link.
+7. **A circuit breaker per dependency,** so a broken one is skipped instead of waited for.
+
+The reasons and the alternatives are in the [decision records](docs/adr/README.md).
+
+### Measured
+
+The whole stack and the load generator on **one 4-core machine** ([details](docs/load-test.md)):
+
+| | |
+|---|---|
+| 1,000 redirects/s for 60 s | p50 1.9 ms, p95 7.3 ms, p99 16 ms, 0 failed; every click counted |
+| 2,000 redirects/s | p95 63 ms, 0 failed |
+| Limit of that machine | about 2,500 redirects/s |
+| Both replicas, then Redis, then Kafka, then one app node killed at 300 redirects/s | **0 of 13,797 redirects failed** |
+
+---
+
+## 🚀 Quick start without Docker
+
+Needs Java 17+ and Node.js 22:
 
 ```bash
 # Clone repository
 git clone https://github.com/Deepanshu954/distributed-url-shortener.git
-cd "distributed-url-shortener"
+cd distributed-url-shortener
 
-# Start the full stack with 1 command
 ./scripts/run-local.sh
 ```
 
@@ -68,6 +62,15 @@ cd "distributed-url-shortener"
 - **OpenAPI 3.0 JSON**: [http://localhost:8080/v3/api-docs](http://localhost:8080/v3/api-docs)
 - **Health Check**: [http://localhost:8080/actuator/health](http://localhost:8080/actuator/health)
 - **Prometheus Metrics**: [http://localhost:8080/actuator/prometheus](http://localhost:8080/actuator/prometheus)
+
+### The whole system with Docker
+
+```bash
+docker compose -f docker/docker-compose.yml up -d --build
+```
+
+Web app http://localhost:5173, API http://localhost, Prometheus http://localhost:9090 (with alerts), Grafana http://localhost:3000.
+Settings: [`.env.example`](.env.example).
 
 ---
 
@@ -96,7 +99,7 @@ Runs the complete stack — nginx load balancer, 2 app nodes, 2 sharded Postgres
 | **Cache + rate limiter** | Render free Key Value (Redis-compatible) | Same Blueprint; private network only |
 | **Databases** | In-memory H2 (links shard + analytics) | Flyway migrations at startup; data resets on restart |
 | **Analytics pipeline** | In-process async thread pool | Kafka is off on the free plan; same consumer code path |
-| **Keep-alive** | [`keep-alive.yml`](.github/workflows/keep-alive.yml) | Pings the API every minute, 24/7 (each run lasts ~6 h; the next is always queued) |
+| **Keep-alive** | [`keep-alive.yml`](.github/workflows/keep-alive.yml) | Pings the API every minute; each run lasts ~6 h and starts the next one |
 
 The free layout runs one shard, so sharding and Kafka are switched off there (`SHARDING_ENABLED=false`, `KAFKA_ENABLED=false`); the full topology runs with Docker Compose. If the API is ever asleep, the website shows "waking up" and retries instead of failing.
 
@@ -131,13 +134,15 @@ Idempotency-Key: <optional, e.g. a UUID>
 }
 ```
 Keep `manageToken`: it is returned only once (an idempotent replay omits it) and is required to update or delete the link. The server stores only its SHA-256 hash. The web app keeps each link's token in the browser that created it.
-Errors: `400` invalid URL/alias, `409` alias taken, `429` rate limited (with `Retry-After`).
+Errors: `400` invalid URL, alias or expiry (at most 10 years); `409` alias taken, or a request with this Idempotency-Key is still running (`Retry-After`); `422` Idempotency-Key used before for a different request; `429` rate limited (`Retry-After`).
+
+Destinations must be public `http(s)` addresses and may not point back to this service. With `SAFE_BROWSING_API_KEY` set, they are checked against Google Safe Browsing (off by default, because it sends every new destination to Google).
 
 ### 2. Follow a short URL (redirect)
 ```http
 GET /{shortCode}
 ```
-`302 Found` with `Location: <longUrl>`; `404` if unknown or expired. The click is recorded asynchronously.
+`302 Found` with `Location: <longUrl>`; `404` if unknown or expired. The click is recorded asynchronously; `HEAD` is answered the same way but not counted.
 
 ### 3. Link metadata
 ```http
@@ -170,9 +175,11 @@ GET /api/links/{shortCode}/stats
   "shortCode": "torvalds-linux",
   "clickCount": 1420,
   "lastClickAt": "2026-12-20T15:20:10Z",
-  "lastReferrer": "https://news.ycombinator.com"
+  "lastReferrer": "https://news.ycombinator.com",
+  "daily": [{ "day": "2026-12-19", "clicks": 1203 }, { "day": "2026-12-20", "clicks": 217 }]
 }
 ```
+`daily`: UTC days with clicks in the last 30 days.
 
 ### 7. Recent links (all shards, off by default)
 ```http
@@ -185,41 +192,22 @@ Spring `Page` JSON, newest first, merged across shards (`size` ≤ 100, at most 
 
 ---
 
-## 🧪 Testing, Hardening & Concurrency Benchmarking
- 
-Both the backend and frontend have comprehensive test suites ensuring zero regressions and enterprise security:
+## 🧪 Tests
 
-### Backend Test Suite (JUnit 5 + Mockito + SpringBootTest)
 ```bash
-mvn test
-# Results: 267 Tests Run, 0 Failures, 0 Errors, 0 Skipped
-mvn test -Pdocker-tests   # adds the Testcontainers suites (needs Docker)
-mvn test -Pchaos-tests    # opt-in chaos suites; not part of the default build or CI
+cd backend && mvn test                    # needs nothing installed; starts its own Kafka
+cd backend && mvn test -Pdocker-tests     # the same code on real PostgreSQL shards, Redis and Kafka (Docker)
+cd frontend && npm test && npm run lint
 ```
 
-### Frontend Test Suite (Vitest + React Testing Library + MSW)
-```bash
-cd frontend && npm test -- --run
-# Results: 16 Tests Run, 16 Passed
-```
+Both run on every pull request, together with CodeQL and checks of the Compose, nginx and Prometheus files. The web app is
+deployed only from commits that passed.
 
-### Load Testing
 ```bash
-# Turn the rate limiter off, otherwise it returns 429s by design
+# Load: redirects at a constant rate, and redirects while parts of the stack are killed
 RATELIMIT_ENABLED=false docker compose -f docker/docker-compose.yml up -d --build
-
-# Redirects at a constant arrival rate; reports p95 latency and the error rate
-k6 run -e BASE_URL=http://localhost -e RATE=200 -e DURATION=5m -e LINKS=50 scripts/load-tests/k6-redirect.js
-
-# Older end-to-end script: mints links, measures 302 latency (p50/p95/p99) and click aggregation
-bash scripts/load-tests/benchmark.sh
-```
-No load-test results are published yet; the k6 thresholds (p95 < 250 ms, < 1% errors) are targets.
-
-### Production Bundle Build
-```bash
-cd frontend && npm run build
-# Result: Clean production bundle compiled in frontend/dist/
+docker run --rm --network host -v "$PWD/scripts/load-tests:/s:ro" grafana/k6 run -e RATE=1000 -e DURATION=60s /s/k6-redirect.js
+scripts/load-tests/failure-test.sh
 ```
 
 ---
@@ -230,7 +218,7 @@ cd frontend && npm run build
 distributed-url-shortener/
 ├── backend/                               # Spring Boot 3.3, Java 21
 │   ├── src/main/java/io/portfolio/urlshortener/
-│   │   ├── shortener/                     # Snowflake IDs, Feistel + Base58 codes, validation, service, REST, purge job
+│   │   ├── shortener/                     # IDs, codes, validation, creating/following/managing links, REST, purge job
 │   │   ├── sharding/                      # Consistent hash ring, shard router, routing DataSource
 │   │   ├── cache/                         # Redis cache-aside with stampede lock and negative cache
 │   │   ├── ratelimit/                     # Token buckets (Redis Lua + in-memory fallback), client-IP resolution
@@ -241,7 +229,7 @@ distributed-url-shortener/
 │   │   └── common/                        # Security, CORS, filters (request id, instance), errors, OpenAPI
 │   ├── src/main/resources/
 │   │   ├── application.yml                # Config; defaults to single-node H2, no Redis/Kafka
-│   │   ├── db/migration/                  # Flyway: shard (V1 links, V2 purge indexes) and analytics
+│   │   ├── db/migration/                  # Flyway: shard and analytics migrations
 │   │   └── lua/token_bucket.lua           # Atomic rate-limit script
 │   └── Dockerfile                         # Multi-stage image; JVM flags via JAVA_OPTS
 ├── frontend/                              # React 19 + Vite + TypeScript SPA
@@ -252,12 +240,14 @@ distributed-url-shortener/
 │   ├── run-local.sh                       # Run backend + frontend locally without Docker
 │   ├── deploy/server-setup.sh             # Idempotent VM setup for the production cluster
 │   ├── demo/                              # Scripted API walkthrough
-│   └── load-tests/                        # Benchmark, JMeter plans, seed data
+│   └── load-tests/                        # k6 load test and failure test
+├── docs/                                  # Decision records, load and failure test results
 ├── render.yaml                            # Free Render deployment (API + Key Value) as code
-└── .github/workflows/                     # CI, Pages deploy, keep-alive
+└── .github/workflows/                     # CI, Pages deploy, CodeQL, load test, keep-alive
 ```
 
 ---
 
 ## 📜 License
-Apache License 2.0. Developed for demonstration of distributed systems engineering and portfolio capstone presentation.
+
+[Apache License 2.0](LICENSE)

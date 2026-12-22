@@ -9,7 +9,7 @@
 | Health | https://tinyscale-api.onrender.com/actuator/health |
 | Cache + rate limiter | Render free Key Value `tinyscale-cache` (private network) |
 
-- **Keep-alive:** a GitHub Action pings the API every minute, around the clock (each run lasts ~6 hours and the next one is always queued), so it doesn't sleep. If it ever does, the website shows "waking up" and retries instead of failing.
+- **Keep-alive:** a GitHub Action pings the API every minute (each run lasts ~6 hours and starts the next one), so it doesn't sleep. If it ever does, the website shows "waking up" and retries instead of failing.
 - **SEO:** title, description, canonical, Open Graph/Twitter preview image, JSON-LD, `robots.txt`, `sitemap.xml` and a web manifest, all for `https://deepanshu954.me/`.
 - **Free-tier limits:** one instance; links are stored in memory and reset on restart/redeploy; the free Key Value instance isn't persisted (it only holds cache and rate-limit state). 24/7 uptime uses ~744 of Render's 750 free hours a month, so keep only one always-on free service.
 

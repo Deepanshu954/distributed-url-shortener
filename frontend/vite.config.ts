@@ -58,11 +58,8 @@ export default defineConfig(({ mode }) => {
           target: 'http://localhost:8080',
           changeOrigin: true,
           bypass: (req) => {
-            const reservedPaths = ['/login', '/register', '/dashboard', '/links', '/src', '/node_modules', '/@'];
-            const url = req.url;
-            if (url && reservedPaths.some(p => url.startsWith(p) || url === '/')) {
-              return url; // Bypass proxy, let Vite handle it
-            }
+            // The app itself: "/" and what Vite serves in development.
+            if (['/', '/src', '/node_modules', '/learn'].includes(req.url ?? '')) return req.url;
           }
         }
       }
