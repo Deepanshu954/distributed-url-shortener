@@ -189,6 +189,23 @@ class LinkIntegrityTest {
         }
     }
 
+    @Test
+    void aLaggingReplicaDoesNotHideAWriteFromItsOwner() {
+        SingleShardRouter neverCatchesUp = new SingleShardRouter() {
+            @Override
+            public <T> T executeRead(String key, Supplier<T> operation) {
+                throw new AssertionError("asked a replica");
+            }
+        };
+        UrlService service = node(new SnowflakeIdGenerator(5), neverCatchesUp);
+        String key = "lag-" + UUID.randomUUID();
+        UrlResponse link = service.create(to("https://old.example/"), key, "r").url();
+
+        assertThat(service.create(to("https://old.example/"), key, "r").url().shortCode()).isEqualTo(link.shortCode());
+        service.update(link.shortCode(), new UpdateUrlRequest("https://new.example/", null, null), link.manageToken(), "r");
+        assertThat(service.get(link.shortCode()).longUrl()).isEqualTo("https://new.example/");
+    }
+
     private interface Task<T> {
         Callable<T> forIndex(int i);
     }

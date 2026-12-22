@@ -54,7 +54,9 @@ scripts/load-tests/results/
 scripts/load-tests/codes.csv
 
 # Documentation & Internal Specifications (Keep local, exclude from remote Git)
-/docs/
+/docs/*
+!/docs/adr/
+!/docs/load-test.md
 /plan/
 /deploy/
 /db/
