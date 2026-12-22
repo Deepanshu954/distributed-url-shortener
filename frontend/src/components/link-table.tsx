@@ -84,7 +84,7 @@ export function LinkTable() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-border/80 bg-card overflow-hidden shadow-sm">
+      <div className="rounded-xl border border-border/80 bg-card overflow-hidden shadow-xs">
         <Table>
           <TableHeader className="bg-muted/40">
             <TableRow>

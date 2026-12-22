@@ -5,8 +5,8 @@
 [![Live Demo](https://img.shields.io/badge/Demo-deepanshu954.me-blueviolet?logo=github)](https://deepanshu954.me/)
 [![Release](https://img.shields.io/github/v/release/Deepanshu954/distributed-url-shortener?color=purple&logo=github)](https://github.com/Deepanshu954/distributed-url-shortener/releases/tag/v2.0.0)
 [![Java](https://img.shields.io/badge/Java-21-orange?logo=openjdk)](https://openjdk.org/)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3.5-brightgreen?logo=springboot)](https://spring.io/projects/spring-boot)
-[![React](https://img.shields.io/badge/React-19.2-blue?logo=react)](https://react.dev/)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2-brightgreen?logo=springboot)](https://spring.io/projects/spring-boot)
+[![React](https://img.shields.io/badge/React-19-blue?logo=react)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.0-blue?logo=typescript)](https://www.typescriptlang.org/)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue)](LICENSE)
 
@@ -216,7 +216,7 @@ scripts/load-tests/failure-test.sh
 
 ```
 distributed-url-shortener/
-├── backend/                               # Spring Boot 3.3, Java 21
+├── backend/                               # Spring Boot 4.2, Java 21
 │   ├── src/main/java/io/portfolio/urlshortener/
 │   │   ├── shortener/                     # IDs, codes, validation, creating/following/managing links, REST, purge job
 │   │   ├── sharding/                      # Consistent hash ring, shard router, routing DataSource

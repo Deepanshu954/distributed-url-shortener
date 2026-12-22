@@ -11,7 +11,7 @@ import io.portfolio.urlshortener.contracts.stubs.SingleShardRouter;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.test.context.TestPropertySource;
@@ -45,8 +45,8 @@ class IntegrationSanityTest {
     @Autowired private RateLimiter rateLimiter;
     @Autowired private EventPublisher eventPublisher;
 
-    @MockBean private StringRedisTemplate stringRedisTemplate;
-    @MockBean(name = "tokenBucketScript") private RedisScript<Long> tokenBucketScript;
+    @MockitoBean private StringRedisTemplate stringRedisTemplate;
+    @MockitoBean(name = "tokenBucketScript") private RedisScript<Long> tokenBucketScript;
 
     @Test
     void testPrimaryBeansResolution() {

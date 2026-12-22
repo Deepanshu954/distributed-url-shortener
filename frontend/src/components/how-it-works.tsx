@@ -38,7 +38,7 @@ export function HowItWorks() {
         {PARTS.map(({ icon: Icon, color, title, text }) => (
           <Card key={title} className="bg-card/50 border-border/60">
             <CardHeader className="pb-4">
-              <Icon className={`h-5 w-5 mb-1 ${color}`} aria-hidden="true" />
+              <Icon className={`h-5 w-5 mb-2.5 ${color}`} aria-hidden="true" />
               <CardTitle className="text-sm font-semibold">{title}</CardTitle>
               <CardDescription className="text-xs">{text}</CardDescription>
             </CardHeader>

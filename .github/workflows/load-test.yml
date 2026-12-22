@@ -9,7 +9,8 @@ on:
         description: Redirects per second
         default: "500"
   pull_request:
-    paths: [ "scripts/load-tests/**", "docker/**", ".github/workflows/load-test.yml" ]
+    # pom.xml: library upgrades can change speed or failure handling without failing a unit test
+    paths: [ "scripts/load-tests/**", "docker/**", "backend/pom.xml", "*/Dockerfile", ".github/workflows/load-test.yml" ]
 
 permissions:
   contents: read

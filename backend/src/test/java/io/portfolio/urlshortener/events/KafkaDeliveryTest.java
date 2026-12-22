@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** The real Kafka path: publisher, broker (in this process), consumers, dead-letter topic. */
 @SpringBootTest(properties = {"app.kafka.enabled=true", "spring.kafka.bootstrap-servers=${spring.embedded.kafka.brokers}"})
-@EmbeddedKafka(kraft = true, brokerProperties = "auto.create.topics.enable=false")
+@EmbeddedKafka(brokerProperties = "auto.create.topics.enable=false")
 @DirtiesContext
 class KafkaDeliveryTest {
 

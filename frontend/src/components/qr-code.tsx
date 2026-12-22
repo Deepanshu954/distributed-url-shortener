@@ -30,7 +30,7 @@ export function QrCode({ url, code, size }: { url: string; code: string; size: n
   const svg = useRef<SVGSVGElement>(null);
   return (
     <div className="flex flex-col items-center gap-3">
-      <div className="p-3 bg-white rounded-lg shadow-sm border">
+      <div className="p-3 bg-white rounded-lg shadow-xs border">
         <QRCodeSVG ref={svg} value={url} size={size} level="H" includeMargin title={`QR code for ${url}`} />
       </div>
       <Button variant="outline" size="sm" className="gap-1.5" onClick={() => svg.current && downloadPng(svg.current, `qr-${code}.png`)}>

@@ -45,7 +45,7 @@ export default function LinkDetail() {
 
   if (isLoading || !link) {
     return (
-      <div className="container max-w-5xl mx-auto px-4 py-8 space-y-6">
+      <div className="w-full max-w-5xl mx-auto px-4 py-8 space-y-6">
         <Skeleton className="h-10 w-1/3" />
         <div className="grid md:grid-cols-2 gap-6">
           <Skeleton className="h-64 rounded-xl" />
@@ -83,7 +83,7 @@ export default function LinkDetail() {
   };
 
   return (
-    <div className="container max-w-5xl mx-auto px-4 sm:px-8 py-8 space-y-8">
+    <div className="w-full max-w-5xl mx-auto px-4 sm:px-8 py-8 space-y-8">
       {/* Header bar */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-border/50 pb-6">
         <div className="flex items-center gap-3">
@@ -175,7 +175,7 @@ export default function LinkDetail() {
               <Button
                 onClick={handleUpdate}
                 disabled={longUrl === link.longUrl || updateMutation.isPending}
-                className="w-full mt-2 bg-gradient-to-r from-indigo-600 to-purple-600 text-white"
+                className="w-full bg-linear-to-r from-indigo-600 to-purple-600 text-white"
               >
                 {updateMutation.isPending ? 'Saving...' : 'Update Destination URL'}
               </Button>

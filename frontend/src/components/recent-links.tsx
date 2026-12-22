@@ -23,7 +23,7 @@ export function RecentLinks({ links }: { links: LinkItem[] }) {
           return (
             <div
               key={link.shortCode}
-              className="flex items-center justify-between p-3.5 rounded-lg border border-border/80 bg-card hover:border-border transition-colors text-card-foreground shadow-sm"
+              className="flex items-center justify-between p-3.5 rounded-lg border border-border/80 bg-card hover:border-border transition-colors text-card-foreground shadow-xs"
             >
               <div className="flex flex-col overflow-hidden mr-3">
                 <a

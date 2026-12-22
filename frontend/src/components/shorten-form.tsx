@@ -83,7 +83,7 @@ export function ShortenForm({ onCreated }: { onCreated: (link: LinkItem) => void
   };
 
   return (
-    <Card className="w-full max-w-2xl mx-auto shadow-2xl border-indigo-500/20 bg-card/80 backdrop-blur">
+    <Card className="w-full max-w-2xl mx-auto shadow-2xl border-indigo-500/20 bg-card/80 backdrop-blur-sm">
       <CardContent className="p-4 sm:p-6 space-y-4">
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
           <div className="flex flex-col sm:flex-row gap-2">
@@ -97,7 +97,7 @@ export function ShortenForm({ onCreated }: { onCreated: (link: LinkItem) => void
             <Button
               type="submit"
               size="lg"
-              className="h-14 px-8 text-base font-semibold shrink-0 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white shadow-lg shadow-indigo-500/25"
+              className="h-14 px-8 text-base font-semibold shrink-0 bg-linear-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white shadow-lg shadow-indigo-500/25"
               disabled={isSubmitting}
             >
               {isSubmitting ? 'Shortening...' : 'Shorten'}
@@ -144,7 +144,7 @@ export function ShortenForm({ onCreated }: { onCreated: (link: LinkItem) => void
                     Expires
                 </label>
                 <select
-                  className="w-full h-10 rounded-md border border-input bg-background/50 px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  className="w-full h-10 rounded-md border border-input bg-background/50 px-3 py-1 text-sm shadow-xs focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring"
                   {...register('ttl')}
                 >
                   <option value="none">Never expires</option>

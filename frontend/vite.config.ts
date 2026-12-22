@@ -1,6 +1,7 @@
 import path from "path"
 import { defineConfig, loadEnv, type Plugin } from "vite"
 import react from "@vitejs/plugin-react"
+import tailwindcss from "@tailwindcss/vite"
 
 /** Public URL of the deployed frontend; override with VITE_SITE_URL at build time. */
 const DEFAULT_SITE_URL = "https://deepanshu954.me/"
@@ -40,10 +41,10 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: './',
-    plugins: [react(), seo(siteUrl)],
+    plugins: [react(), tailwindcss(), seo(siteUrl)],
     resolve: {
       alias: {
-        "@": path.resolve(__dirname, "./src"),
+        "@": path.resolve(import.meta.dirname, "./src"),
       },
     },
     server: {
