@@ -28,7 +28,7 @@ export function HowItWorks() {
       <div className="mb-6 text-center">
         <h2 id="how-it-works" className="text-xl font-bold tracking-tight">How it works</h2>
         <p className="text-sm text-muted-foreground">
-          The full system runs on Docker Compose. This demo is one free server with a Redis cache, so links are cleared when it restarts.{' '}
+          The full system runs on Docker Compose. This demo is one free server with a Redis cache and PostgreSQL.{' '}
           <a className="underline hover:text-foreground" href="https://github.com/Deepanshu954/distributed-url-shortener#readme" target="_blank" rel="noreferrer">
             Read more on GitHub
           </a>

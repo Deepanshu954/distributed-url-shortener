@@ -97,7 +97,7 @@ Runs the complete stack — nginx load balancer, 2 app nodes, 2 sharded Postgres
 | **Website** | https://deepanshu954.me | GitHub Pages, built and deployed by [`deploy.yml`](.github/workflows/deploy.yml) on every push to `master` |
 | **API** | https://tinyscale-api.onrender.com ([Swagger](https://tinyscale-api.onrender.com/swagger-ui/index.html)) | Render free web service (Docker, 512 MB), defined in [`render.yaml`](render.yaml) |
 | **Cache + rate limiter** | Render free Key Value (Redis-compatible) | Same Blueprint; private network only |
-| **Databases** | In-memory H2 (links shard + analytics) | Flyway migrations at startup; data resets on restart |
+| **Databases** | [Neon](https://neon.com) free PostgreSQL 16 (links + analytics) | Same region as the API; links survive restarts. Sleeps when unused, so the app closes idle connections (`DB_RELEASE_WHEN_IDLE`) |
 | **Analytics pipeline** | In-process async thread pool | Kafka is off on the free plan; same consumer code path |
 | **Keep-alive** | [`keep-alive.yml`](.github/workflows/keep-alive.yml) | Pings the API every minute; each run lasts ~6 h and starts the next one |
 
