@@ -1,120 +1,92 @@
 package io.portfolio.urlshortener.shortener.controller;
 
+import io.portfolio.urlshortener.common.RequestIdFilter;
 import io.portfolio.urlshortener.shortener.NotFoundException;
 import io.portfolio.urlshortener.shortener.dto.CreateUrlRequest;
 import io.portfolio.urlshortener.shortener.dto.UpdateUrlRequest;
 import io.portfolio.urlshortener.shortener.dto.UrlMetadataResponse;
 import io.portfolio.urlshortener.shortener.dto.UrlResponse;
+import io.portfolio.urlshortener.shortener.service.RedirectService;
 import io.portfolio.urlshortener.shortener.service.UrlService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
 
-import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
-import java.time.Instant;
-import java.util.UUID;
 
 @RestController
 public class UrlController {
 
     private final UrlService urlService;
-
+    private final RedirectService redirects;
     private final boolean publicListing;
 
     public UrlController(UrlService urlService,
+                         RedirectService redirects,
                          @Value("${app.public-listing.enabled:false}") boolean publicListing) {
         this.urlService = urlService;
+        this.redirects = redirects;
         this.publicListing = publicListing;
     }
 
-    /**
-     * Create short link endpoint.
-     * Dynamically adapts the returned shortUrl to the caller's hostname/domain (LAN IP or public host).
-     */
+    /** Creates a short link: 201, or 200 when an Idempotency-Key replays an earlier request. */
     @PostMapping("/api/links")
     public ResponseEntity<UrlResponse> create(
             @RequestBody CreateUrlRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
-            @RequestHeader(value = "X-Request-Id", required = false) String requestId,
+            @RequestAttribute(name = RequestIdFilter.ATTRIBUTE, required = false) String requestId,
             HttpServletRequest httpRequest) {
-        String rid = (requestId == null || requestId.isBlank()) ? UUID.randomUUID().toString() : requestId;
-        UrlService.CreationResult result = urlService.create(request, idempotencyKey, rid, null);
+        UrlService.CreationResult result = urlService.create(request, idempotencyKey, requestId);
         UrlResponse res = result.url();
-        String dynamicBaseUrl = extractBaseUrl(httpRequest);
-        if (dynamicBaseUrl != null && !dynamicBaseUrl.isBlank()) {
-            res = new UrlResponse(res.shortCode(), dynamicBaseUrl + "/" + res.shortCode(), res.longUrl(), res.expiresAt(), res.manageToken());
+        String base = publicBaseUrl(httpRequest);
+        if (base != null) {
+            res = new UrlResponse(res.shortCode(), base + "/" + res.shortCode(), res.longUrl(), res.expiresAt(), res.manageToken());
         }
-        return ResponseEntity
-                .status(result.replayed() ? HttpStatus.OK : HttpStatus.CREATED)
-                .body(res);
+        return ResponseEntity.status(result.replayed() ? HttpStatus.OK : HttpStatus.CREATED).body(res);
     }
 
-    /**
-     * Metadata retrieval endpoint.
-     */
     @GetMapping("/api/links/{shortCode}")
-    public UrlMetadataResponse get(
-            @PathVariable String shortCode,
-            HttpServletRequest httpRequest) {
+    public UrlMetadataResponse get(@PathVariable String shortCode, HttpServletRequest httpRequest) {
         UrlMetadataResponse meta = urlService.get(shortCode);
-        String dynamicBaseUrl = extractBaseUrl(httpRequest);
-        if (dynamicBaseUrl != null && !dynamicBaseUrl.isBlank()) {
-            return new UrlMetadataResponse(meta.shortCode(), dynamicBaseUrl + "/" + meta.shortCode(),
-                    meta.longUrl(), meta.createdAt(), meta.expiresAt(), meta.customAlias());
-        }
-        return meta;
+        String base = publicBaseUrl(httpRequest);
+        return base == null ? meta : new UrlMetadataResponse(meta.shortCode(), base + "/" + meta.shortCode(),
+                meta.longUrl(), meta.createdAt(), meta.expiresAt(), meta.customAlias());
     }
 
-    private String extractBaseUrl(HttpServletRequest request) {
-        if (request == null) return null;
-        String forwardedHost = request.getHeader("X-Forwarded-Host");
-        String host = (forwardedHost != null && !forwardedHost.isBlank()) ? forwardedHost : request.getHeader("Host");
-        if (host == null || host.isBlank()) {
-            return null;
-        }
-        // Exclude internal container and localhost names
-        if (host.startsWith("localhost") || host.startsWith("127.0.0.1") ||
-            host.startsWith("app1") || host.startsWith("app2") || host.startsWith("app_backend") || host.equals("nginx")) {
-            return null;
-        }
-        String proto = request.getHeader("X-Forwarded-Proto");
-        if (proto == null || proto.isBlank()) {
-            proto = request.isSecure() ? "https" : "http";
-        }
-        return proto + "://" + host;
-    }
-
-    /**
-     * Update link destination or expiry. Requires X-Manage-Token header for authorization.
-     */
+    /** Changes destination or expiry. Requires the X-Manage-Token header. */
     @PutMapping("/api/links/{shortCode}")
     public UrlMetadataResponse update(
             @PathVariable String shortCode,
             @RequestBody UpdateUrlRequest request,
             @RequestHeader(value = "X-Manage-Token", required = false) String manageToken,
-            @RequestHeader(value = "X-Request-Id", required = false) String requestId) {
-        String rid = (requestId == null || requestId.isBlank()) ? UUID.randomUUID().toString() : requestId;
-        Instant expiry = request.expiresAt() != null
-                ? request.expiresAt()
-                : (request.ttlSeconds() != null ? Instant.now().plusSeconds(request.ttlSeconds()) : null);
-        return urlService.update(shortCode, request.longUrl(), expiry, manageToken, rid);
+            @RequestAttribute(name = RequestIdFilter.ATTRIBUTE, required = false) String requestId) {
+        return urlService.update(shortCode, request, manageToken, requestId);
     }
 
-    /**
-     * Delete link. Requires X-Manage-Token header for authorization.
-     */
+    /** Deletes a link. Requires the X-Manage-Token header. */
     @DeleteMapping("/api/links/{shortCode}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(
             @PathVariable String shortCode,
             @RequestHeader(value = "X-Manage-Token", required = false) String manageToken,
-            @RequestHeader(value = "X-Request-Id", required = false) String requestId) {
-        String rid = (requestId == null || requestId.isBlank()) ? UUID.randomUUID().toString() : requestId;
-        urlService.delete(shortCode, manageToken, rid);
+            @RequestAttribute(name = RequestIdFilter.ATTRIBUTE, required = false) String requestId) {
+        urlService.delete(shortCode, manageToken, requestId);
     }
 
     /**
@@ -136,18 +108,39 @@ public class UrlController {
     }
 
     /**
-     * The hot path: GET /{shortCode} -> 302 Found redirect with non-blocking click telemetry.
+     * The hot path: 302 Found, with the click recorded asynchronously. HEAD answers the same
+     * way but is not a visit (link checkers, previews), so it is not counted.
      */
-    @GetMapping("/{shortCode:[0-9a-zA-Z_-]{1,32}}")
+    @RequestMapping(path = "/{shortCode:[0-9a-zA-Z_-]{1,32}}", method = {RequestMethod.GET, RequestMethod.HEAD})
     public ResponseEntity<Void> redirect(
             @PathVariable String shortCode,
             @RequestHeader(value = "Referer", required = false) String referrer,
             @RequestHeader(value = "User-Agent", required = false) String userAgent,
-            @RequestHeader(value = "X-Request-Id", required = false) String requestId) {
-        String rid = (requestId == null || requestId.isBlank()) ? UUID.randomUUID().toString() : requestId;
-        String longUrl = urlService.resolve(shortCode, referrer, userAgent, rid);
-        return ResponseEntity.status(HttpStatus.FOUND)
-                .location(URI.create(longUrl))
-                .build();
+            @RequestAttribute(name = RequestIdFilter.ATTRIBUTE, required = false) String requestId,
+            HttpServletRequest httpRequest) {
+        String longUrl = "HEAD".equals(httpRequest.getMethod())
+                ? redirects.resolve(shortCode)
+                : redirects.follow(shortCode, referrer, userAgent, requestId);
+        return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(longUrl)).build();
+    }
+
+    /**
+     * The address the caller used, so short URLs work on whatever host serves them (a LAN IP, a
+     * tunnel, the public domain); null for localhost and container names, where the configured
+     * base URL is better.
+     */
+    private static String publicBaseUrl(HttpServletRequest request) {
+        String forwardedHost = request.getHeader("X-Forwarded-Host");
+        String host = (forwardedHost != null && !forwardedHost.isBlank()) ? forwardedHost : request.getHeader("Host");
+        if (host == null || host.isBlank()
+                || host.startsWith("localhost") || host.startsWith("127.0.0.1")
+                || host.startsWith("app1") || host.startsWith("app2") || host.startsWith("app_backend") || host.equals("nginx")) {
+            return null;
+        }
+        String proto = request.getHeader("X-Forwarded-Proto");
+        if (proto == null || proto.isBlank()) {
+            proto = request.isSecure() ? "https" : "http";
+        }
+        return proto + "://" + host;
     }
 }

@@ -6,6 +6,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.util.regex.Pattern;
 
 /**
@@ -54,7 +56,26 @@ public class ClientIpResolver {
         String ip = trustedProxies == 0
                 ? firstSafe(request.getHeader(X_REAL_IP), firstEntry(xff), request.getRemoteAddr())
                 : firstSafe(entryFromRight(xff, trustedProxies), request.getRemoteAddr());
-        return ip == null ? UNKNOWN : ip;
+        return ip == null ? UNKNOWN : clientOf(ip);
+    }
+
+    /**
+     * One IPv6 customer usually gets a whole /64 network and can pick any address in it, so IPv6
+     * clients are identified by that network; otherwise every request could use a fresh limit.
+     */
+    private static String clientOf(String ip) {
+        if (!ip.contains(":")) {
+            return ip;
+        }
+        try {
+            byte[] b = InetAddress.getByName(ip).getAddress(); // a literal: no DNS lookup
+            if (b.length == 4) {
+                return InetAddress.getByAddress(b).getHostAddress(); // ::ffff:203.0.113.7
+            }
+            return String.format("%02x%02x:%02x%02x:%02x%02x:%02x%02x::/64", b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]);
+        } catch (UnknownHostException e) {
+            return UNKNOWN;
+        }
     }
 
     private static String firstEntry(String xff) {

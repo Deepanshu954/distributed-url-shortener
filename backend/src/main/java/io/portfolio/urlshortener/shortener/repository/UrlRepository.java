@@ -22,9 +22,6 @@ public interface UrlRepository extends JpaRepository<Url, Long> {
 
     boolean existsByShortCode(String shortCode);
 
-    @Modifying
-    void deleteByShortCode(String shortCode);
-
     Page<Url> findAllByOrderByCreatedAtDesc(Pageable pageable);
 
     /** Bulk-deletes links that expired before {@code cutoff}; uses {@code ix_links_expires_at}. */

@@ -53,7 +53,7 @@ public class SecurityConfig {
         config.setAllowedOriginPatterns(List.of("*"));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "HEAD"));
         config.setAllowedHeaders(List.of("*"));
-        config.setExposedHeaders(List.of("Retry-After", "X-Request-Id", "X-Instance-Id", "Location"));
+        config.setExposedHeaders(List.of("Retry-After", "X-Request-Id", "X-Instance", "Location"));
         config.setAllowCredentials(false);
         config.setMaxAge(3600L);
 

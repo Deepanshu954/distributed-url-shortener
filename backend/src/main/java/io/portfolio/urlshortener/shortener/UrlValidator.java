@@ -1,33 +1,54 @@
 package io.portfolio.urlshortener.shortener;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.net.Inet4Address;
+import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.net.UnknownHostException;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Syntactic validation of long URLs and custom aliases (policy frozen in
- * ADR-011). URL checks: length ≤ 8192, http/https only, no whitespace/control
- * characters, and literal-host SSRF/open-redirect hygiene (loopback, RFC1918,
- * link-local, 0.0.0.0, ::1 rejected). No DNS resolution — literal checks only.
+ * Checks long URLs and custom aliases (ADR-011). A destination must be an http(s) URL on a
+ * public host: no loopback, private or link-local address, no single-word local name, no user
+ * info ({@code https://google.com@evil.example}), and not this service itself (a redirect loop).
+ * Names are not resolved: the service never fetches the URL, it only hands it to browsers.
  */
 @Component
 public class UrlValidator {
 
     public static final int MAX_URL_LENGTH = 8192;
 
-    /** ADR-011: {@code ^[a-zA-Z0-9_-]{4,30}$}. */
     private static final Pattern ALIAS_PATTERN = Pattern.compile("^[a-zA-Z0-9_-]{4,30}$");
 
-    /** ADR-011 reserved blocklist. */
-    static final Set<String> ALIAS_BLOCKLIST = Set.of(
-            "api", "auth", "actuator", "swagger-ui", "swagger", "metrics", "health", "admin", "v3");
+    /** Paths that belong to the API, the server or the web app, so a short link there would not work. */
+    static final Set<String> RESERVED_ALIASES = Set.of(
+            "api", "auth", "actuator", "swagger-ui", "swagger", "metrics", "health", "admin", "v3",
+            "error", "assets", "dashboard", "links", "learn");
 
     private static final Pattern IPV4_PATTERN =
             Pattern.compile("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$");
+
+    private final String ownHost;
+    private final SafeBrowsingClient safeBrowsing;
+
+    /** Without an own host and without Safe Browsing (tests). */
+    public UrlValidator() {
+        this("", null);
+    }
+
+    @Autowired
+    public UrlValidator(@Value("${app.base-url:}") String baseUrl, SafeBrowsingClient safeBrowsing) {
+        String host = baseUrl.isBlank() ? null : URI.create(baseUrl).getHost();
+        this.ownHost = host == null ? "" : host.toLowerCase(Locale.ROOT);
+        this.safeBrowsing = safeBrowsing;
+    }
 
     /** @throws ValidationException when the URL violates any rule */
     public void validateUrl(String url) {
@@ -57,72 +78,71 @@ public class UrlValidator {
         if (host == null || host.isBlank()) {
             throw new ValidationException("longUrl must have a valid host");
         }
+        if (uri.getRawUserInfo() != null) {
+            throw new ValidationException("longUrl must not contain a user name");
+        }
+        host = host.toLowerCase(Locale.ROOT);
+        if (host.equals(ownHost)) {
+            throw new ValidationException("longUrl must not point back to this service");
+        }
         if (isForbiddenHost(host)) {
             throw new ValidationException("longUrl host is not allowed");
         }
+        if (safeBrowsing != null && safeBrowsing.isDangerous(url)) {
+            throw new ValidationException("longUrl is on a list of dangerous sites");
+        }
     }
 
-    /** @throws ValidationException when the alias violates charset/length/blocklist rules */
+    /** @throws ValidationException when the alias violates charset/length/reserved-word rules */
     public void validateAlias(String alias) {
         if (alias == null || !ALIAS_PATTERN.matcher(alias).matches()) {
             throw new ValidationException(
                     "customAlias must match [a-zA-Z0-9_-] and be 4-30 characters long");
         }
-        if (ALIAS_BLOCKLIST.contains(alias.toLowerCase(Locale.ROOT))) {
+        if (RESERVED_ALIASES.contains(alias.toLowerCase(Locale.ROOT))) {
             throw new ValidationException("customAlias is reserved");
         }
     }
 
-    private boolean isForbiddenHost(String host) {
-        String h = host.toLowerCase(Locale.ROOT);
+    /** @param h lower-case host as {@link URI#getHost} returns it */
+    private static boolean isForbiddenHost(String h) {
         if (h.startsWith("[") && h.endsWith("]")) { // URI keeps brackets on IPv6 literals
-            h = h.substring(1, h.length() - 1);
+            return isForbiddenAddress(h.substring(1, h.length() - 1));
         }
-        if (h.equals("localhost") || h.endsWith(".localhost")) {
-            return true;
-        }
-        if (isForbiddenIpv6(h)) {
-            return true;
-        }
-        // Reject single-word local network hostnames without dots (e.g. "metadata", "internal-db")
-        if (!h.contains(".")) {
-            return true;
-        }
-        // Reject decimal integer IPv4 representations (DWORD literals, e.g. 2130706433 -> 127.0.0.1)
-        if (h.matches("^\\d+$")) {
-            return true;
-        }
-        if (h.startsWith(".") || h.endsWith(".") || h.contains("..")) {
-            return true;
-        }
-        var m = IPV4_PATTERN.matcher(h);
-        if (m.matches()) {
-            int o1 = Integer.parseInt(m.group(1));
-            int o2 = Integer.parseInt(m.group(2));
-            int o3 = Integer.parseInt(m.group(3));
-            int o4 = Integer.parseInt(m.group(4));
-            if (o1 > 255 || o2 > 255 || o3 > 255 || o4 > 255) {
-                return true; // malformed IPv4 literal — reject outright
+        Matcher ipv4 = IPV4_PATTERN.matcher(h);
+        if (ipv4.matches()) {
+            for (int octet = 1; octet <= 4; octet++) {
+                if (Integer.parseInt(ipv4.group(octet)) > 255) {
+                    return true; // malformed; must not reach InetAddress, which would look it up as a name
+                }
             }
-            return o1 == 127                          // loopback 127.0.0.0/8
-                    || o1 == 0                        // 0.0.0.0/8 ("this host")
-                    || o1 == 10                       // RFC1918 10.0.0.0/8
-                    || (o1 == 172 && o2 >= 16 && o2 <= 31)  // RFC1918 172.16.0.0/12
-                    || (o1 == 192 && o2 == 168)       // RFC1918 192.168.0.0/16
-                    || (o1 == 169 && o2 == 254);      // link-local 169.254.0.0/16
+            return isForbiddenAddress(h);
         }
-        return false;
+        return h.equals("localhost") || h.endsWith(".localhost")
+                || !h.contains(".")                  // local names such as "metadata" or "internal-db"
+                || h.startsWith(".") || h.endsWith(".") || h.contains("..");
     }
 
-    private boolean isForbiddenIpv6(String h) {
-        if (!h.contains(":")) {
-            return false;
+    /** @param literal an IPv4 or IPv6 literal, so this never performs a DNS lookup */
+    private static boolean isForbiddenAddress(String literal) {
+        InetAddress address;
+        try {
+            address = InetAddress.getByName(literal);
+        } catch (UnknownHostException e) {
+            return true; // malformed
         }
-        // Loopback / unspecified
-        if (h.equals("::1") || h.equals("0:0:0:0:0:0:0:1") || h.equals("::")) {
+        if (address.isLoopbackAddress() || address.isAnyLocalAddress() || address.isLinkLocalAddress()
+                || address.isSiteLocalAddress() || address.isMulticastAddress()) {
             return true;
         }
-        // Link-local fe80::/10 and unique-local fc00::/7
-        return h.startsWith("fe80:") || h.startsWith("fc") || h.startsWith("fd");
+        byte[] b = address.getAddress();
+        int first = b[0] & 0xff;
+        int second = b[1] & 0xff;
+        if (address instanceof Inet4Address) { // also IPv4-mapped IPv6, which Java unwraps
+            return first == 0                                       // 0.0.0.0/8 "this network"
+                    || (first == 100 && second >= 64 && second < 128) // 100.64.0.0/10 carrier NAT
+                    || first >= 240;                                // reserved and broadcast
+        }
+        return (first & 0xfe) == 0xfc;                              // fc00::/7 unique local
     }
 }

@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * CONTRACT — frozen post-M0. Click event schema, version 1.
+ * Someone followed a short link.
  *
  * <p>{@code eventId} is generated producer-side and is the idempotency key for
  * exactly-once-effect aggregation (raw insert with PK conflict detection gates

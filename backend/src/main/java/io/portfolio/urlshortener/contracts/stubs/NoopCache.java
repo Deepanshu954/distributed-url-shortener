@@ -6,10 +6,10 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 
 /**
- * STUB — always misses, accepts writes silently, always grants the lock.
+ * Stand-in cache: always misses, accepts writes silently, always grants the lock.
  * Semantically identical to "Redis permanently down", which is exactly the
- * degradation the real cache must exhibit — so code written against this stub
- * is automatically correct against cache failure.
+ * degradation the real cache must exhibit — so code written against it
+ * is automatically correct against cache failure. Tests use it.
  */
 @Component
 public class NoopCache implements UrlCache {
@@ -30,7 +30,12 @@ public class NoopCache implements UrlCache {
     }
 
     @Override
-    public void evict(String shortCode) {
+    public void putIfAbsent(String shortCode, String longUrl, Duration ttl) {
+        // no-op
+    }
+
+    @Override
+    public void putNegativeIfAbsent(String shortCode) {
         // no-op
     }
 

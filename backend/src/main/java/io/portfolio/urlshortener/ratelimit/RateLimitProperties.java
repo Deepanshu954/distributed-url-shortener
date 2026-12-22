@@ -9,16 +9,15 @@ import java.util.Optional;
 
 /**
  * Binds the {@code ratelimit} section of application.yml. Discovered via
- * {@code @ConfigurationPropertiesScan} on the main app (constructor binding —
- * plain records, no Lombok).
+ * {@code @ConfigurationPropertiesScan} on the main app.
  *
  * <p>{@code enabled=false} (load-test toggle) drops the
  * {@code RedisTokenBucketRateLimiter} and {@code RateLimitFilter} from the
- * context — the {@code AllowAllRateLimiter} stub then wins by being the only
+ * context — {@code AllowAllRateLimiter} then wins by being the only
  * remaining {@code RateLimiter}, and no filter runs.
  *
- * <p>{@code failOpen} is per limiter: writes/auth fail-CLOSED (abuse surface),
- * redirects fail-OPEN (availability of the core product wins) — ADR-005.
+ * <p>{@code failOpen} is per limiter: writes fail-CLOSED (abuse surface),
+ * redirects and reads fail-OPEN (availability of the core product wins) — ADR-005.
  *
  * <p>{@code localFallback=true} replaces that failure policy with a
  * per-instance in-memory token bucket ({@link LocalTokenBucketRateLimiter}),

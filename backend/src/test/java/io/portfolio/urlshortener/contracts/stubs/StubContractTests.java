@@ -12,8 +12,8 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Certifies the M0 stubs against the frozen contracts. Real implementations
- * (Tracks A/B/E) must add their own subclasses of the same contract tests.
+ * Certifies the stand-ins against the contracts. The Redis and Kafka implementations
+ * have their own subclasses of the same contract tests.
  */
 class StubContractTests {
 
@@ -29,6 +29,17 @@ class StubContractTests {
         @Override
         protected boolean isStoring() {
             return false;
+        }
+    }
+
+    /** The in-memory cache other tests use must behave like the real one. */
+    @Nested
+    class MapUrlCacheContract extends UrlCacheContractTest {
+        private final MapUrlCache cache = new MapUrlCache();
+
+        @Override
+        protected UrlCache cache() {
+            return cache;
         }
     }
 

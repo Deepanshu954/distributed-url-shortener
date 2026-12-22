@@ -48,4 +48,18 @@ class ClientIpResolverTest {
     void negativeTrustedProxies_isRejected() {
         assertThatThrownBy(() -> new ClientIpResolver(-1)).isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void oneIpv6NetworkIsOneClient() {
+        ClientIpResolver resolver = new ClientIpResolver(0);
+        MockHttpServletRequest first = new MockHttpServletRequest();
+        first.addHeader("X-Real-IP", "2001:db8:1:2::1");
+        MockHttpServletRequest second = new MockHttpServletRequest();
+        second.addHeader("X-Real-IP", "2001:db8:1:2:ffff:1:2:3");
+        assertThat(resolver.resolve(first)).isEqualTo("2001:0db8:0001:0002::/64").isEqualTo(resolver.resolve(second));
+
+        MockHttpServletRequest mapped = new MockHttpServletRequest();
+        mapped.addHeader("X-Real-IP", "::ffff:203.0.113.7");
+        assertThat(resolver.resolve(mapped)).isEqualTo("203.0.113.7");
+    }
 }

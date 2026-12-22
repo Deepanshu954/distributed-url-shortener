@@ -8,62 +8,54 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.http.server.PathContainer;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.pattern.PathPattern;
+import org.springframework.web.util.pattern.PathPatternParser;
 
 import java.io.IOException;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 /**
  * Applies the token-bucket rate limiter to inbound HTTP requests.
  *
- * <p><b>Routing table</b> (first match wins):
- * <ul>
- *   <li>{@code /api/links**} with write method → limiter {@code write}</li>
- *   <li>Single-segment {@code /{code}} with {@code GET} → limiter {@code redirect}
- *       (excludes any api/actuator/swagger prefix)</li>
- *   <li>everything else → not rate limited</li>
- * </ul>
+ * <table>
+ *   <tr><td>{@code /api/**}, GET or HEAD</td><td>limiter {@code read}</td></tr>
+ *   <tr><td>{@code /api/**}, any other method</td><td>limiter {@code write}</td></tr>
+ *   <tr><td>{@code /{code}}, GET or HEAD</td><td>limiter {@code redirect}</td></tr>
+ *   <tr><td>everything else (actuator, API docs, OPTIONS)</td><td>not limited</td></tr>
+ * </table>
  *
- * <p><b>Subject</b>: {@code ip:<addr>} (there are no user accounts), where {@link ClientIpResolver} picks {@code addr} from the
- * proxy headers it is configured to trust.
+ * <p><b>Paths are matched the way Spring MVC matches them</b>, with the same {@link PathPattern}s
+ * on the decoded path. Comparing the raw URI instead would let {@code /api/%6Cinks} through:
+ * the controller still sees {@code /api/links}, but the filter would not.
+ *
+ * <p><b>Subject</b>: {@code ip:<addr>} (there are no user accounts), where
+ * {@link ClientIpResolver} picks {@code addr} from the proxy headers it is configured to trust.
  *
  * <p><b>Bucket key</b>: {@code rl:{<subject>}:<limiter>} — the hash-tag braces
  * pin every operation on one bucket to a single Redis Cluster slot (ADR-005).
  *
- * <p><b>Response mapping</b>:
+ * <p><b>Outcomes</b>:
  * <ul>
- *   <li>allowed → chain proceeds.</li>
- *   <li>denied ({@code storeUnavailable=false}) → 429 with {@code Retry-After}
- *       header (ceil seconds, minimum 1) and JSON body.</li>
- *   <li>fail-open store unavailable → chain proceeds.</li>
- *   <li>fail-closed store unavailable → 503 with JSON body.</li>
+ *   <li>allowed → the request continues</li>
+ *   <li>denied ({@code storeUnavailable=false}) → 429 with {@code Retry-After}</li>
+ *   <li>denied ({@code storeUnavailable=true}, a fail-closed limiter) → 503</li>
  * </ul>
  *
- * <p><b>Bean availability</b>: shares {@code ratelimit.enabled=true} with
- * {@link RedisTokenBucketRateLimiter} — turning the flag off drops both beans
- * so the {@code AllowAllRateLimiter} stub runs alone and no filter engages.
- *
- * <p><b>Ordering</b>: no {@code @Order} set — M2 integration owns filter
- * ordering (instance header → request id → rate limit → security).
+ * <p>Runs inside the Spring Security chain ({@code SecurityConfig}); {@link FilterRegistrationConfig}
+ * keeps the servlet container from running it a second time.
  */
 @Component
 @ConditionalOnProperty(prefix = "ratelimit", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class RateLimitFilter extends OncePerRequestFilter {
 
-    private static final Set<String> WRITE_METHODS = Set.of(
-            HttpMethod.POST.name(), HttpMethod.PUT.name(),
-            HttpMethod.PATCH.name(), HttpMethod.DELETE.name());
-
-    /** Redirect short-code path — must not shadow api/actuator/swagger routes. */
-    private static final Pattern SHORT_CODE_PATH = Pattern.compile("^/[0-9a-zA-Z_\\-]{1,32}$");
-
-    private static final Set<String> RESERVED_PATH_PREFIXES = Set.of(
-            "/api/", "/actuator/", "/swagger-ui/", "/v3/api-docs", "/favicon.ico");
+    private static final Set<String> READ_METHODS = Set.of("GET", "HEAD");
+    private static final PathPattern API = PathPatternParser.defaultInstance.parse("/api/**");
+    /** The same pattern as {@code UrlController.redirect}. */
+    private static final PathPattern SHORT_CODE = PathPatternParser.defaultInstance.parse("/{code:[0-9a-zA-Z_-]{1,32}}");
 
     private static final String BODY_DENIED = "{\"error\":\"rate limit exceeded\"}";
     private static final String BODY_UNAVAILABLE = "{\"error\":\"rate limiter unavailable\"}";
@@ -77,8 +69,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
         this.clientIps = clientIps;
     }
 
-    /** Behind our own nginx: trusts {@code X-Real-IP}, then the first {@code X-Forwarded-For} entry. */
-    public RateLimitFilter(RateLimiter limiter) {
+    /** For tests: trusts X-Real-IP / X-Forwarded-For as our own nginx sends them. */
+    RateLimitFilter(RateLimiter limiter) {
         this(limiter, new ClientIpResolver(0));
     }
 
@@ -91,52 +83,36 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return;
         }
 
-        String subject = "ip:" + clientIps.resolve(request);
-        String key = "rl:{" + subject + "}:" + limiterName;
-
+        String key = "rl:{ip:" + clientIps.resolve(request) + "}:" + limiterName;
         RateLimitResult decision = limiter.check(key, limiterName);
         if (decision.allowed()) {
             chain.doFilter(request, response);
-            return;
-        }
-
-        if (decision.storeUnavailable()) {
-            // fail-closed path (fail-open would have returned allowed=true above).
+        } else if (decision.storeUnavailable()) {
             write(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, BODY_UNAVAILABLE);
-            return;
+        } else {
+            long seconds = Math.max(1L, (decision.retryAfterMillis() + 999L) / 1000L);
+            response.setHeader("Retry-After", Long.toString(seconds));
+            write(response, 429, BODY_DENIED);
         }
-
-        long seconds = Math.max(1L, (decision.retryAfterMillis() + 999L) / 1000L);
-        response.setHeader(HttpHeaders.RETRY_AFTER, Long.toString(seconds));
-        write(response, 429, BODY_DENIED);
     }
 
-    /** @return limiter name, or {@code null} to bypass rate limiting. */
-    private static String classify(HttpServletRequest request) {
-        String path = request.getRequestURI();
+    /** @return the limiter's name, or {@code null} if the request is not limited */
+    static String classify(HttpServletRequest request) {
         String method = request.getMethod();
-
-        if (path.startsWith("/api/links") && WRITE_METHODS.contains(method)) {
-            return "write";
+        if ("OPTIONS".equals(method)) {
+            return null;
         }
-        if (HttpMethod.GET.matches(method) && SHORT_CODE_PATH.matcher(path).matches()
-                && !hasReservedPrefix(path)) {
-            return "redirect";
+        PathContainer path = PathContainer.parsePath(request.getRequestURI());
+        boolean read = READ_METHODS.contains(method);
+        if (API.matches(path)) {
+            return read ? "read" : "write";
         }
-        return null;
-    }
-
-    private static boolean hasReservedPrefix(String path) {
-        for (String prefix : RESERVED_PATH_PREFIXES) {
-            if (path.startsWith(prefix)) return true;
-        }
-        return false;
+        return read && SHORT_CODE.matches(path) ? "redirect" : null;
     }
 
     private static void write(HttpServletResponse response, int status, String body) throws IOException {
         response.setStatus(status);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        response.setCharacterEncoding("UTF-8");
         response.getWriter().write(body);
     }
 }

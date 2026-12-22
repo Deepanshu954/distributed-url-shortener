@@ -1,7 +1,6 @@
 package io.portfolio.urlshortener.shortener;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -26,8 +25,8 @@ import java.util.function.LongSupplier;
  *   <li><b>Why 40 bits:</b> 2^40 &lt; 58^7, so every ID maps one-to-one onto a
  *       7-character Base58 short code ({@link ShortCodeCodec}); the classic
  *       64-bit layout would need 11 characters.</li>
- *   <li><b>Uniqueness without coordination:</b> node ids are disjoint
- *       ({@code NODE_ID}, validated 0–15) and the sequence is per node.</li>
+ *   <li><b>Unique without a central counter:</b> every node has its own number
+ *       ({@link NodeIdProvider}) and the sequence is per node.</li>
  *   <li><b>Sequence exhaustion:</b> the 257th ID in a second waits for the next second.</li>
  *   <li><b>Clock drift:</b> backward drift up to {@link #BACKWARD_TOLERANCE_MS} is
  *       waited out; larger drift throws {@link ClockMovedBackwardsException}
@@ -58,24 +57,38 @@ public class SnowflakeIdGenerator {
     private static final long MILLIS_PER_TICK = 1_000;
     private static final long WAIT_STEP_NANOS = TimeUnit.MILLISECONDS.toNanos(1);
 
-    private final long nodeId;
+    private final LongSupplier nodeId;
     private final LongSupplier clockMillis;
 
     private long lastTick = -1L;
     private long sequence = 0L;
 
     @Autowired
-    public SnowflakeIdGenerator(@Value("${app.node-id}") long nodeId) {
+    public SnowflakeIdGenerator(NodeIdProvider node) {
+        this(node::nodeId, System::currentTimeMillis);
+    }
+
+    /** A fixed node ID (tests, tools). */
+    public SnowflakeIdGenerator(long nodeId) {
         this(nodeId, System::currentTimeMillis);
     }
 
     SnowflakeIdGenerator(long nodeId, LongSupplier clockMillis) {
+        this(() -> nodeId, clockMillis);
+        requireValidNodeId(nodeId);
+    }
+
+    private SnowflakeIdGenerator(LongSupplier nodeId, LongSupplier clockMillis) {
+        this.nodeId = nodeId;
+        this.clockMillis = clockMillis;
+    }
+
+    static long requireValidNodeId(long nodeId) {
         if (nodeId < 0 || nodeId > MAX_NODE_ID) {
             throw new IllegalArgumentException(
                     "app.node-id must be in [0, " + MAX_NODE_ID + "] but was " + nodeId);
         }
-        this.nodeId = nodeId;
-        this.clockMillis = clockMillis;
+        return nodeId;
     }
 
     /** Mints the next ID. Monotonic per node, unique across threads. */
@@ -105,7 +118,7 @@ public class SnowflakeIdGenerator {
                     "ID timestamp space exhausted: move EPOCH_MILLIS forward or widen TIMESTAMP_BITS");
         }
         lastTick = tick;
-        return (tick << TIMESTAMP_SHIFT) | (nodeId << NODE_SHIFT) | sequence;
+        return (tick << TIMESTAMP_SHIFT) | (nodeId.getAsLong() << NODE_SHIFT) | sequence;
     }
 
     private long currentTick() {

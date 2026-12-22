@@ -83,7 +83,7 @@ class RedisUrlCacheTest {
         cache.put("abc", "https://example.com", Duration.ofMinutes(10));
         org.mockito.ArgumentCaptor<Duration> captor = org.mockito.ArgumentCaptor.forClass(Duration.class);
         verify(valueOps).set(eq("url:abc"), eq("https://example.com"), captor.capture());
-        assertThat(captor.getValue()).isBetween(Duration.ofMinutes(9), Duration.ofMinutes(11));
+        assertThat(captor.getValue()).isEqualTo(Duration.ofMinutes(10));
     }
 
     @Test
@@ -93,9 +93,24 @@ class RedisUrlCacheTest {
     }
 
     @Test
-    void evictDeletesUrlKey() {
-        cache.evict("abc");
-        verify(redis).delete("url:abc");
+    void readersFillWithSetNx() {
+        cache.putIfAbsent("abc", "https://example.com", Duration.ofMinutes(10));
+        verify(valueOps).setIfAbsent("url:abc", "https://example.com", Duration.ofMinutes(10));
+        cache.putNegativeIfAbsent("abc");
+        verify(valueOps).setIfAbsent("url:abc", "__NOT_FOUND__", Duration.ofSeconds(60));
+    }
+
+    @Test
+    void anEditThatCannotReachRedisDropsTheOldEntryOnceRedisIsBack() {
+        org.mockito.Mockito.doThrow(new RedisConnectionFailureException("down"))
+                .when(valueOps).set(anyString(), anyString(), any(Duration.class));
+        when(redis.delete("url:abc")).thenThrow(new RedisConnectionFailureException("down")).thenReturn(true);
+        cache.put("abc", "https://new.example", Duration.ofMinutes(1)); // lost: Redis still has the old URL
+
+        cache.repairUnsynced(); // still down
+        cache.repairUnsynced(); // back: the stale entry goes
+        cache.repairUnsynced(); // nothing left to do
+        verify(redis, org.mockito.Mockito.times(2)).delete("url:abc");
     }
 
     @Test
@@ -127,13 +142,6 @@ class RedisUrlCacheTest {
                 .doesNotThrowAnyException();
         assertThatCode(() -> cache.putNegative("abc")).doesNotThrowAnyException();
         assertThat(counter("cache.errors")).isEqualTo(2.0);
-    }
-
-    @Test
-    void evictIsSilentNoopWhenRedisThrows() {
-        when(redis.delete(anyString())).thenThrow(new RedisConnectionFailureException("down"));
-        assertThatCode(() -> cache.evict("abc")).doesNotThrowAnyException();
-        assertThat(counter("cache.errors")).isEqualTo(1.0);
     }
 
     @Test

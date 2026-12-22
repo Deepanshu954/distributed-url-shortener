@@ -7,9 +7,8 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * STUB — routes everything to a single datasource ("shard1"). Lets the core
- * track build and test against one DB before the real consistent-hash router
- * (Track B) lands. Replaced at M2: the real router is @Primary and wins injection.
+ * Router for a single database: every key lives on "shard1". Used unless
+ * {@code app.sharding.enabled=true}, when {@code HashRingShardRouter} takes over.
  */
 @Component
 public class SingleShardRouter implements ShardRouter {

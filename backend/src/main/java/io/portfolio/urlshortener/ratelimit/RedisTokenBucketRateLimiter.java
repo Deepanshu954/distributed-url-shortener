@@ -22,20 +22,18 @@ import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * Real {@link RateLimiter} (ADR-005). Executes the atomic token-bucket Lua
+ * {@link RateLimiter} shared by all nodes (ADR-005). Executes the atomic token-bucket Lua
  * script ({@code lua/token_bucket.lua}) via {@link StringRedisTemplate} —
  * spring-data-redis handles EVALSHA + EVAL fallback.
  *
  * <p><b>Bean availability:</b> {@code @ConditionalOnProperty} keeps this bean
  * out of the context when {@code ratelimit.enabled=false} (load-test toggle)
- * — the {@code AllowAllRateLimiter} stub then becomes the only
- * {@link RateLimiter} bean. When rate limiting is on, {@code @Primary} makes
- * this bean win injection over the stub without touching contracts territory
- * (same supersede pattern as {@code RedisUrlCache} / {@code HashRingShardRouter}).
+ * — {@code AllowAllRateLimiter} then is the only {@link RateLimiter} bean.
+ * When rate limiting is on, {@code @Primary} makes this bean win.
  *
  * <p><b>Failure policy:</b> any {@link RuntimeException} from Redis follows
- * the per-limiter {@code failOpen} config — writes/auth fail-CLOSED (503
- * upstream), redirects fail-OPEN (availability wins).
+ * the per-limiter {@code failOpen} config — writes fail-CLOSED (503
+ * upstream), redirects and reads fail-OPEN (availability wins).
  *
  * <p>Metric: {@code ratelimit.decisions} tagged
  * {@code limiter=<name>, outcome=allowed|denied|fail_open|fail_closed|local_fallback}

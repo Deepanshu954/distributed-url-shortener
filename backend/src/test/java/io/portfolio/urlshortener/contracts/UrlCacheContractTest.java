@@ -54,10 +54,27 @@ public abstract class UrlCacheContractTest {
     }
 
     @Test
-    void evictRemovesEntry() {
-        cache().put("evict-me", "https://example.com/y", Duration.ofMinutes(5));
-        cache().evict("evict-me");
-        assertThat(cache().get("evict-me")).isNotInstanceOf(Hit.class);
+    void writersReplaceTheCachedValue() {
+        cache().put("replace-me", "https://example.com/old", Duration.ofMinutes(5));
+        cache().put("replace-me", "https://example.com/new", Duration.ofMinutes(5));
+        if (isStoring()) {
+            assertThat(cache().get("replace-me")).isEqualTo(new Hit("https://example.com/new"));
+        }
+        cache().putNegative("replace-me");
+        assertThat(cache().get("replace-me")).isNotInstanceOf(Hit.class);
+    }
+
+    @Test
+    void readersOnlyFillAGap() {
+        cache().putIfAbsent("fill-me", "https://example.com/filled", Duration.ofMinutes(5));
+        cache().putIfAbsent("fill-me", "https://example.com/late", Duration.ofMinutes(5));
+        cache().putNegativeIfAbsent("fill-me");
+        cache().putNegativeIfAbsent("fill-missing");
+        cache().putIfAbsent("fill-missing", "https://example.com/late", Duration.ofMinutes(5));
+        if (isStoring()) {
+            assertThat(cache().get("fill-me")).isEqualTo(new Hit("https://example.com/filled"));
+            assertThat(cache().get("fill-missing")).isInstanceOf(NegativeHit.class);
+        }
     }
 
     @Test
@@ -77,7 +94,8 @@ public abstract class UrlCacheContractTest {
         assertThatCode(() -> {
             cache().put("k", "https://example.com", Duration.ofSeconds(1));
             cache().putNegative("k2");
-            cache().evict("k3");
+            cache().putIfAbsent("k3", "https://example.com", Duration.ofSeconds(1));
+            cache().putNegativeIfAbsent("k4");
         }).doesNotThrowAnyException();
     }
 }

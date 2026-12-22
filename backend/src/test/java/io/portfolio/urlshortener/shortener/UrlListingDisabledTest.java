@@ -1,6 +1,7 @@
 package io.portfolio.urlshortener.shortener;
 
 import io.portfolio.urlshortener.shortener.controller.UrlController;
+import io.portfolio.urlshortener.shortener.service.RedirectService;
 import io.portfolio.urlshortener.shortener.service.UrlService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +26,8 @@ class UrlListingDisabledTest {
 
     @MockBean
     private UrlService urlService;
+    @MockBean
+    private RedirectService redirects;
 
     @Test
     void listingIsOffByDefault() throws Exception {

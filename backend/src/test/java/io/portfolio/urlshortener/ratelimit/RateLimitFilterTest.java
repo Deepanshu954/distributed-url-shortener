@@ -5,6 +5,8 @@ import io.portfolio.urlshortener.contracts.RateLimiter.RateLimitResult;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -13,14 +15,12 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -83,17 +83,29 @@ class RateLimitFilterTest {
         assertThat(chain.getRequest()).isNull(); // chain did NOT proceed
     }
 
-    @Test
-    void getApiLinksMetadata_isNotRateLimited() throws Exception {
-        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/links/abc123");
-        req.setRemoteAddr("1.2.3.4");
-        MockHttpServletResponse res = new MockHttpServletResponse();
-        MockFilterChain chain = new MockFilterChain();
-
-        filter.doFilter(req, res, chain);
-
-        verifyNoInteractions(limiter);
-        assertThat(chain.getRequest()).isNotNull();
+    /** What the filter decides must match what Spring MVC will run, however the path is written. */
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {
+            "POST,   /api/links,             write",
+            "POST,   /api/%6Cinks,           write",     // the controller decodes %6C to 'l'
+            "DELETE, /%61pi/links/abc123,    write",
+            "PUT,    /api/links/abc123,      write",
+            "PATCH,  /api/links/abc123,      write",
+            "GET,    /api/links/abc123,      read",
+            "GET,    /api/links/abc123/stats,read",
+            "GET,    /abc123,                redirect",
+            "GET,    /%61bc123,              redirect",
+            "HEAD,   /abc123,                redirect",
+            "POST,   /abc123,                none",
+            "OPTIONS,/api/links,             none",
+            "GET,    /abc/deeper,            none",
+            "GET,    /actuator/health,       none",
+            "GET,    /swagger-ui/index.html, none",
+            "GET,    /v3/api-docs,           none",
+            "GET,    /favicon.ico,           none"})
+    void classifiesTheDecodedPath(String method, String uri, String limiterName) {
+        MockHttpServletRequest request = new MockHttpServletRequest(method, uri);
+        assertThat(RateLimitFilter.classify(request)).isEqualTo(limiterName);
     }
 
     @Test
@@ -111,39 +123,6 @@ class RateLimitFilterTest {
         verify(limiter).check("rl:{ip:9.9.9.9}:write", "write");
         assertThat(res.getStatus()).isEqualTo(429);
         assertThat(res.getHeader("Retry-After")).isEqualTo("1");
-    }
-
-    @Test
-    void actuatorHealth_isNotRateLimited() throws Exception {
-        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/actuator/health");
-        MockHttpServletResponse res = new MockHttpServletResponse();
-        MockFilterChain chain = new MockFilterChain();
-
-        filter.doFilter(req, res, chain);
-
-        verifyNoInteractions(limiter);
-    }
-
-    @Test
-    void swaggerAndApiDocs_areNotRateLimited() throws Exception {
-        for (String path : List.of("/swagger-ui/index.html", "/v3/api-docs", "/favicon.ico")) {
-            MockHttpServletRequest req = new MockHttpServletRequest("GET", path);
-            MockHttpServletResponse res = new MockHttpServletResponse();
-            MockFilterChain chain = new MockFilterChain();
-            filter.doFilter(req, res, chain);
-        }
-        verifyNoInteractions(limiter);
-    }
-
-    @Test
-    void deeperShortCodePath_isNotRedirect() throws Exception {
-        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/abc/deeper");
-        MockHttpServletResponse res = new MockHttpServletResponse();
-        MockFilterChain chain = new MockFilterChain();
-
-        filter.doFilter(req, res, chain);
-
-        verifyNoInteractions(limiter);
     }
 
     // --- degradation --------------------------------------------------------

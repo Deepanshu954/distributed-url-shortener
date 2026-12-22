@@ -1,7 +1,7 @@
 package io.portfolio.urlshortener.contracts;
 
 /**
- * CONTRACT — frozen post-M0. Distributed rate limiting.
+ * Distributed rate limiting.
  *
  * <p>Implementations MUST be atomic across app instances (state lives in a
  * shared store, check-and-decrement is race-free) and MUST honor the per-limiter
@@ -11,9 +11,9 @@ package io.portfolio.urlshortener.contracts;
 public interface RateLimiter {
 
     /**
-     * @param key         fully-qualified bucket key, e.g. {@code rl:{user:42}:write}.
+     * @param key         fully-qualified bucket key, e.g. {@code rl:{ip:203.0.113.7}:write}.
      *                    Hash-tag braces keep the key cluster-slot-safe.
-     * @param limiterName configured limiter ("write", "redirect", "auth").
+     * @param limiterName configured limiter ("write", "redirect", "read").
      */
     RateLimitResult check(String key, String limiterName);
 
