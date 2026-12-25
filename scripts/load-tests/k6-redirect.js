@@ -52,10 +52,10 @@ export const options = {
 export function setup() {
   const codes = [];
   for (let i = 0; i < LINKS; i++) {
-    const res = http.post(`${BASE_URL}/api/links`, JSON.stringify({ longUrl: `https://example.com/load/${i}` }), {
+    const res = http.post(`${BASE_URL}/api/shorten`, JSON.stringify({ longUrl: `https://example.com/load/${i}` }), {
       headers: { 'Content-Type': 'application/json' },
     });
-    if (res.status !== 201) fail(`setup: POST /api/links returned ${res.status}: ${res.body}`);
+    if (res.status !== 201) fail(`setup: POST /api/shorten returned ${res.status}: ${res.body}`);
     codes.push(res.json('shortCode'));
   }
   return { codes };

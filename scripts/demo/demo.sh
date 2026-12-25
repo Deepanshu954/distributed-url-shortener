@@ -32,9 +32,9 @@ fi
 echo -e "${GREEN}✓ Engine status: UP${NC}\n"
 
 # 2. Create Short Link with Auto Base58 Generation (Snowflake ID)
-echo -e "${YELLOW}[2/7] Generating Snowflake ID & Base58 Short Code (POST /api/links)...${NC}"
+echo -e "${YELLOW}[2/7] Generating Snowflake ID & Base58 Short Code (POST /api/shorten)...${NC}"
 TARGET_URL="https://github.com/torvalds/linux"
-CREATE_RES=$(curl -s -X POST "$BASE_URL/api/links" \
+CREATE_RES=$(curl -s -X POST "$BASE_URL/api/shorten" \
   -H "Content-Type: application/json" \
   -d "{\"longUrl\":\"$TARGET_URL\"}")
 
@@ -48,7 +48,7 @@ echo -e "  Response: $CREATE_RES\n"
 
 # 3. Create Short Link with Custom Alias
 echo -e "${YELLOW}[3/7] Creating Custom Brand Alias (customAlias: 'linus-torvalds')...${NC}"
-ALIAS_RES=$(curl -s -X POST "$BASE_URL/api/links" \
+ALIAS_RES=$(curl -s -X POST "$BASE_URL/api/shorten" \
   -H "Content-Type: application/json" \
   -d '{"longUrl":"https://kernel.org","customAlias":"linus-torvalds"}')
 MANAGE_TOKEN=$(echo "$ALIAS_RES" | grep -o '"manageToken":"[^"]*' | cut -d'"' -f4)

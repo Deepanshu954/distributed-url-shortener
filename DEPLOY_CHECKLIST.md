@@ -69,7 +69,7 @@ Repo → Settings → Secrets and variables → Actions → **Variables** → Ne
 ## ☐ 6. Smoke test (2 min)
 ```bash
 curl https://<your-domain>/actuator/health
-curl -X POST https://<your-domain>/api/links -H 'Content-Type: application/json' -d '{"longUrl":"https://kernel.org"}'
+curl -X POST https://<your-domain>/api/shorten -H 'Content-Type: application/json' -d '{"longUrl":"https://kernel.org"}'
 ```
 Or just open `https://<your-domain>` and shorten a link.
 

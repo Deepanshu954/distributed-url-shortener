@@ -22,7 +22,7 @@ java -jar -Dapp.sharding.enabled=false backend/target/url-shortener-2.0.0.jar
 ## Tested System Flows
 
 1. **Health Check**: Validates `/actuator/health` probe status (`UP`).
-2. **Distributed ID Generation**: Creates a short link with 40-bit Snowflake ID encoded into a 7-character Base58 code (`POST /api/links`).
+2. **Distributed ID Generation**: Creates a short link with 40-bit Snowflake ID encoded into a 7-character Base58 code (`POST /api/shorten`).
 3. **Custom Alias Creation**: Shortens link with customized marketing handle.
 4. **302 Redirection**: Queries short code and validates `Location:` HTTP header.
 5. **Asynchronous Click Telemetry**: Validates non-blocking analytical event consumption.

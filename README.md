@@ -111,7 +111,7 @@ Interactive docs: [Swagger UI](https://tinyscale-api.onrender.com/swagger-ui/ind
 
 ### 1. Shorten a URL
 ```http
-POST /api/links
+POST /api/shorten
 Content-Type: application/json
 Idempotency-Key: <optional, e.g. a UUID>
 
@@ -121,13 +121,13 @@ Idempotency-Key: <optional, e.g. a UUID>
   "ttlSeconds": 86400
 }
 ```
-`customAlias`, `ttlSeconds` and `expiresAt` (ISO-8601) are optional.
+`customAlias`, `ttlSeconds` and `expiresAt` (ISO-8601) are optional. `POST /api/links` is the older name of the same endpoint.
 
 **Response (201 Created; 200 OK when the same Idempotency-Key is replayed within 24 h):**
 ```json
 {
   "shortCode": "torvalds-linux",
-  "shortUrl": "https://tinyscale-api.onrender.com/torvalds-linux",
+  "shortUrl": "https://deepanshu954.me/torvalds-linux",
   "longUrl": "https://github.com/torvalds/linux",
   "expiresAt": "2026-12-21T12:00:00Z",
   "manageToken": "6f1c…"
@@ -225,13 +225,12 @@ distributed-url-shortener/
 │   │   ├── events/                        # Kafka publisher and idempotent consumers
 │   │   ├── analytics/                     # Click stats API and aggregation
 │   │   ├── contracts/                     # Interfaces (ShardRouter, UrlCache, EventPublisher, RateLimiter) + defaults
-│   │   ├── config/                        # Shard and analytics persistence units
+│   │   ├── config/                        # Shard and analytics persistence units, serving the web app
 │   │   └── common/                        # Security, CORS, filters (request id, instance), errors, OpenAPI
 │   ├── src/main/resources/
 │   │   ├── application.yml                # Config; defaults to single-node H2, no Redis/Kafka
 │   │   ├── db/migration/                  # Flyway: shard and analytics migrations
 │   │   └── lua/token_bucket.lua           # Atomic rate-limit script
-│   └── Dockerfile                         # Multi-stage image; JVM flags via JAVA_OPTS
 ├── frontend/                              # React 19 + Vite + TypeScript SPA
 │   └── src/{pages,components,hooks,lib,test}
 ├── docker/                                # Compose cluster: nginx, 2 apps, sharded Postgres + replicas,
@@ -242,6 +241,7 @@ distributed-url-shortener/
 │   ├── demo/                              # Scripted API walkthrough
 │   └── load-tests/                        # k6 load test and failure test
 ├── docs/                                  # Decision records, load and failure test results
+├── Dockerfile                             # The server alone (Compose), or with the web app inside (live demo)
 ├── render.yaml                            # Free Render deployment (API + Key Value) as code
 └── .github/workflows/                     # CI, Pages deploy, CodeQL, load test, keep-alive
 ```

@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw';
 
 export const handlers = [
-  http.post('*/api/links', async ({ request }) => {
+  http.post('*/api/shorten', async ({ request }) => {
     const body = (await request.json()) as { longUrl: string; customAlias?: string };
     if (body.longUrl === 'https://ratelimit.com') {
       return HttpResponse.json(
