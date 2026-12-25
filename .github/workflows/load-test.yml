@@ -10,7 +10,7 @@ on:
         default: "500"
   pull_request:
     # pom.xml: library upgrades can change speed or failure handling without failing a unit test
-    paths: [ "scripts/load-tests/**", "docker/**", "backend/pom.xml", "*/Dockerfile", ".github/workflows/load-test.yml" ]
+    paths: [ "scripts/load-tests/**", "docker/**", "backend/pom.xml", "Dockerfile", "*/Dockerfile", ".github/workflows/load-test.yml" ]
 
 permissions:
   contents: read

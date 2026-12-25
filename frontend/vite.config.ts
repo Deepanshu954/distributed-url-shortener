@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import path from "path"
 import { defineConfig, loadEnv, type Plugin } from "vite"
 import react from "@vitejs/plugin-react"
@@ -7,19 +8,26 @@ import tailwindcss from "@tailwindcss/vite"
 const DEFAULT_SITE_URL = "https://deepanshu954.me/"
 
 /**
- * SEO files that need the absolute site URL: fills __SITE_URL__ in index.html
- * (canonical, Open Graph, JSON-LD) and emits robots.txt and sitemap.xml.
- * The app uses a HashRouter, so the site root is its only crawlable page.
+ * The files around the app that depend on where it is hosted. Fills __SITE_URL__ in index.html
+ * (canonical, Open Graph, JSON-LD) and emits robots.txt and sitemap.xml; the app uses a HashRouter,
+ * so the site root is its only crawlable page. Also emits 404.html, for short links that do not exist.
  */
-function seo(siteUrl: string): Plugin {
+function siteFiles(siteUrl: string, apiUrl: string): Plugin {
   return {
-    name: "tinyscale-seo",
+    name: "tinyscale-site-files",
     transformIndexHtml: (html) => html.replaceAll("__SITE_URL__", siteUrl),
     generateBundle() {
       this.emitFile({
         type: "asset",
         fileName: "robots.txt",
-        source: `User-agent: *\nAllow: /\n\nSitemap: ${siteUrl}sitemap.xml\n`,
+        // The API may share this address. Short links are redirects and may be followed.
+        source: `User-agent: *\nDisallow: /api/\nDisallow: /actuator/\nDisallow: /swagger-ui/\nDisallow: /v3/api-docs\nAllow: /\n\n` +
+          `Sitemap: ${siteUrl}sitemap.xml\n`,
+      })
+      this.emitFile({
+        type: "asset",
+        fileName: "404.html",
+        source: readFileSync(path.resolve(import.meta.dirname, "404.html"), "utf8").replaceAll("__API_URL__", apiUrl),
       })
       this.emitFile({
         type: "asset",
@@ -41,7 +49,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: './',
-    plugins: [react(), tailwindcss(), seo(siteUrl)],
+    plugins: [react(), tailwindcss(), siteFiles(siteUrl, (env.VITE_API_BASE_URL ?? "").replace(/\/+$/, ""))],
     resolve: {
       alias: {
         "@": path.resolve(import.meta.dirname, "./src"),

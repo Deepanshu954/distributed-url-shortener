@@ -5,6 +5,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.List;
+import java.util.Set;
+
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -166,9 +169,11 @@ class UrlValidatorTest {
 
     @Test
     void rejectsLinksToThisServiceAndHiddenHosts() {
-        UrlValidator validator = new UrlValidator("https://Sho.rt", null);
-        assertThatThrownBy(() -> validator.validateUrl("http://sho.rt/abc1234")).isInstanceOf(ValidationException.class)
-                .hasMessageContaining("this service");
+        UrlValidator validator = new UrlValidator("https://Sho.rt", Set.of("API.host.example"), null);
+        for (String own : List.of("http://sho.rt/abc1234", "https://www.sho.rt/", "https://api.host.example/abc1234")) {
+            assertThatThrownBy(() -> validator.validateUrl(own)).isInstanceOf(ValidationException.class)
+                    .hasMessageContaining("this service");
+        }
         assertThatThrownBy(() -> validator.validateUrl("https://google.com@evil.example/")).isInstanceOf(ValidationException.class);
         validator.validateUrl("https://sho.rt.example.com/");
     }

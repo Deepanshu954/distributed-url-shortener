@@ -49,6 +49,8 @@ spring:
 server:
   port: 8080
   shutdown: graceful # finish running requests before stopping
+  mime-mappings:
+    webmanifest: application/manifest+json
   tomcat:
     threads:
       max: 200
@@ -81,7 +83,11 @@ app:
     enabled: ${KAFKA_ENABLED:false}
   # Number of this node in the ID (0-15), or "auto" to lease a free one in Redis.
   node-id: ${NODE_ID:auto}
-  base-url: ${APP_BASE_URL:http://localhost:8080}
+  # The address of short links. On Render, unless set, the one Render gives the service.
+  base-url: ${APP_BASE_URL:${RENDER_EXTERNAL_URL:http://localhost:8080}}
+  # Other names this server answers to. A link must not lead back here: it could redirect forever.
+  other-hosts: ${OTHER_HOSTS:${RENDER_EXTERNAL_HOSTNAME:}}
+  # web-dir (APP_WEB_DIR): a folder with a build of the web app, to serve the pages from here too.
   public-listing:
     # GET /api/links lists everyone's links. Off by default: with no accounts it
     # would expose every destination. Demo environments can turn it on.

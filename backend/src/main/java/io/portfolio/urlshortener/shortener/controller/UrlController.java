@@ -29,24 +29,35 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
+import java.util.Set;
 
 @RestController
 public class UrlController {
 
+    /** This machine, and the container names of Docker Compose. */
+    private static final Set<String> INTERNAL_HOSTS = Set.of("localhost", "127.0.0.1", "app1", "app2", "app_backend", "nginx");
+
     private final UrlService urlService;
     private final RedirectService redirects;
     private final boolean publicListing;
+    /** True when {@code app.base-url} is a real address, not the localhost default. */
+    private final boolean addressIsKnown;
 
     public UrlController(UrlService urlService,
                          RedirectService redirects,
-                         @Value("${app.public-listing.enabled:false}") boolean publicListing) {
+                         @Value("${app.public-listing.enabled:false}") boolean publicListing,
+                         @Value("${app.base-url:}") String baseUrl) {
         this.urlService = urlService;
         this.redirects = redirects;
         this.publicListing = publicListing;
+        this.addressIsKnown = !baseUrl.isBlank() && !isInternal(URI.create(baseUrl).getAuthority());
     }
 
-    /** Creates a short link: 201, or 200 when an Idempotency-Key replays an earlier request. */
-    @PostMapping("/api/links")
+    /**
+     * Creates a short link: 201, or 200 when an Idempotency-Key replays an earlier request.
+     * {@code /api/links} is the older name of the same endpoint.
+     */
+    @PostMapping({"/api/shorten", "/api/links"})
     public ResponseEntity<UrlResponse> create(
             @RequestBody CreateUrlRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
@@ -125,16 +136,17 @@ public class UrlController {
     }
 
     /**
-     * The address the caller used, so short URLs work on whatever host serves them (a LAN IP, a
-     * tunnel, the public domain); null for localhost and container names, where the configured
-     * base URL is better.
+     * The address for short URLs, or null to keep the configured {@code app.base-url}. A configured
+     * public address always wins, whatever name the caller used. Without one (a laptop), it is the
+     * address the caller used, so links also work from another device on the network.
      */
-    private static String publicBaseUrl(HttpServletRequest request) {
+    private String publicBaseUrl(HttpServletRequest request) {
+        if (addressIsKnown) {
+            return null;
+        }
         String forwardedHost = request.getHeader("X-Forwarded-Host");
         String host = (forwardedHost != null && !forwardedHost.isBlank()) ? forwardedHost : request.getHeader("Host");
-        if (host == null || host.isBlank()
-                || host.startsWith("localhost") || host.startsWith("127.0.0.1")
-                || host.startsWith("app1") || host.startsWith("app2") || host.startsWith("app_backend") || host.equals("nginx")) {
+        if (host == null || host.isBlank() || isInternal(host)) {
             return null;
         }
         String proto = request.getHeader("X-Forwarded-Proto");
@@ -142,5 +154,9 @@ public class UrlController {
             proto = request.isSecure() ? "https" : "http";
         }
         return proto + "://" + host;
+    }
+
+    private static boolean isInternal(String hostAndPort) {
+        return INTERNAL_HOSTS.contains(hostAndPort.replaceFirst(":\\d+$", ""));
     }
 }

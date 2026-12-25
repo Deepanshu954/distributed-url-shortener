@@ -9,10 +9,12 @@ import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.UnknownHostException;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Checks long URLs and custom aliases (ADR-011). A destination must be an http(s) URL on a
@@ -27,26 +29,36 @@ public class UrlValidator {
 
     private static final Pattern ALIAS_PATTERN = Pattern.compile("^[a-zA-Z0-9_-]{4,30}$");
 
-    /** Paths that belong to the API, the server or the web app, so a short link there would not work. */
     static final Set<String> RESERVED_ALIASES = Set.of(
+            // Paths of the API, the server and the web app: a short link there would not work.
             "api", "auth", "actuator", "swagger-ui", "swagger", "metrics", "health", "admin", "v3",
-            "error", "assets", "dashboard", "links", "learn");
+            "error", "assets", "dashboard", "links", "learn", "shorten",
+            // Short links share the site's address, so a stranger's link must not pass for one of its pages.
+            "about", "account", "blog", "contact", "home", "login", "portfolio", "projects", "resume",
+            "signin", "signup", "support");
 
     private static final Pattern IPV4_PATTERN =
             Pattern.compile("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$");
 
-    private final String ownHost;
+    private final Set<String> ownHosts;
     private final SafeBrowsingClient safeBrowsing;
 
     /** Without an own host and without Safe Browsing (tests). */
     public UrlValidator() {
-        this("", null);
+        this("", Set.of(), null);
     }
 
     @Autowired
-    public UrlValidator(@Value("${app.base-url:}") String baseUrl, SafeBrowsingClient safeBrowsing) {
+    public UrlValidator(@Value("${app.base-url:}") String baseUrl,
+                        @Value("${app.other-hosts:}") Set<String> otherHosts,
+                        SafeBrowsingClient safeBrowsing) {
+        Set<String> hosts = new HashSet<>(otherHosts);
         String host = baseUrl.isBlank() ? null : URI.create(baseUrl).getHost();
-        this.ownHost = host == null ? "" : host.toLowerCase(Locale.ROOT);
+        if (host != null) {
+            hosts.add(host);
+            hosts.add("www." + host);
+        }
+        this.ownHosts = hosts.stream().map(h -> h.toLowerCase(Locale.ROOT)).collect(Collectors.toUnmodifiableSet());
         this.safeBrowsing = safeBrowsing;
     }
 
@@ -82,7 +94,7 @@ public class UrlValidator {
             throw new ValidationException("longUrl must not contain a user name");
         }
         host = host.toLowerCase(Locale.ROOT);
-        if (host.equals(ownHost)) {
+        if (ownHosts.contains(host)) {
             throw new ValidationException("longUrl must not point back to this service");
         }
         if (isForbiddenHost(host)) {

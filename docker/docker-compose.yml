@@ -2,8 +2,8 @@ name: url-shortener
 
 x-app-common: &app-common
   build:
-    context: ../backend
-    dockerfile: Dockerfile
+    context: ..
+    target: api # without the web app: the frontend container has it
   environment: &app-env
     SPRING_PROFILES_ACTIVE: docker
     RATELIMIT_ENABLED: "${RATELIMIT_ENABLED:-true}"  # RATELIMIT_ENABLED=false for load tests
