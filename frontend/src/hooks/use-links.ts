@@ -83,7 +83,7 @@ export const useCreateLink = () => {
       if (idempotencyKey) {
         headers['Idempotency-Key'] = idempotencyKey;
       }
-      const { data } = await api.post<LinkItem>('/api/links', rest, { headers });
+      const { data } = await api.post<LinkItem>('/api/shorten', rest, { headers });
       saveLocalLink(data);
       return data;
     },

@@ -33,7 +33,7 @@ describe('wake-up retries', () => {
     };
     const api = axios.create({ adapter });
     retryWhileWakingUp(api);
-    const pending = api.post('/api/links', {});
+    const pending = api.post('/api/shorten', {});
     await vi.runAllTimersAsync();
     await expect(pending).resolves.toMatchObject({ status: 201 });
     expect(calls).toBe(3);
