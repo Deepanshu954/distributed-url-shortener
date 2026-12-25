@@ -8,6 +8,8 @@ import io.portfolio.urlshortener.shortener.dto.UrlResponse;
 import io.portfolio.urlshortener.shortener.service.RedirectService;
 import io.portfolio.urlshortener.shortener.service.UrlService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -52,12 +54,13 @@ class UrlControllerTest {
     @MockitoBean
     private RedirectService redirects;
 
-    @Test
-    void createReturns201WithBody() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/shorten", "/api/links"})
+    void createReturns201WithBody(String path) throws Exception {
         when(urlService.create(any(), isNull(), any()))
                 .thenReturn(new UrlService.CreationResult(RESPONSE, false));
 
-        mockMvc.perform(post("/api/links")
+        mockMvc.perform(post(path)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"longUrl\":\"" + LONG_URL + "\"}"))
                 .andExpect(status().isCreated())

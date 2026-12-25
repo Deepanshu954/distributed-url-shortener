@@ -13,6 +13,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.net.URI;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -20,12 +21,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** The whole application over HTTP, with the production settings and rate limiting on. */
-@SpringBootTest(properties = {"ratelimit.enabled=true", "ratelimit.local-fallback=true", "app.base-url=https://sho.rt"})
+@SpringBootTest(properties = {"ratelimit.enabled=true", "ratelimit.local-fallback=true", "app.base-url=https://sho.rt", "app.other-hosts=api.other-name.example"})
 @AutoConfigureMockMvc
 class ApiBehaviourTest {
 
@@ -59,6 +61,8 @@ class ApiBehaviourTest {
         mvc.perform(create(linkTo("https://example.com/"))).andExpect(status().isTooManyRequests());
         mvc.perform(create("/api/%6Cinks", linkTo("https://example.com/"))).andExpect(status().isTooManyRequests())
                 .andExpect(header().exists("Retry-After"));
+        mvc.perform(create("/api/shorten", linkTo("https://example.com/"))).andExpect(status().isTooManyRequests());
+        mvc.perform(create("/api/s%68orten", linkTo("https://example.com/"))).andExpect(status().isTooManyRequests());
     }
 
     @Test
@@ -88,6 +92,8 @@ class ApiBehaviourTest {
             "{\"longUrl\":\"https://example.com/\",\"expiresAt\":\"+999999999-01-01T00:00:00Z\"}",
             "{\"longUrl\":\"https://example.com/\",\"customAlias\":\"error\"}",
             "{\"longUrl\":\"https://sho.rt/abc1234\"}",
+            "{\"longUrl\":\"https://api.other-name.example/abc1234\"}",
+            "{\"longUrl\":\"https://example.com/\",\"customAlias\":\"Resume\"}",
             "{\"longUrl\":\"https://google.com@evil.example/\"}",
             "{\"longUrl\":",
             "null"})
@@ -109,6 +115,28 @@ class ApiBehaviourTest {
         mvc.perform(create(linkTo("https://example.com/a")).header("Idempotency-Key", client)).andExpect(status().isCreated());
         mvc.perform(create(linkTo("https://example.com/a")).header("Idempotency-Key", client)).andExpect(status().isOk());
         mvc.perform(create(linkTo("https://example.com/b")).header("Idempotency-Key", client)).andExpect(status().isUnprocessableEntity());
+    }
+
+    /** Used to be a 500 for a client that accepts nothing but HTML, because JSON was not acceptable to it. */
+    @Test
+    void aDeadLinkIs404WhateverTheClientAccepts() throws Exception {
+        for (MediaType accepted : List.of(MediaType.TEXT_HTML, MediaType.IMAGE_PNG, MediaType.ALL)) {
+            mvc.perform(get("/nope1234").accept(accepted).header("X-Real-IP", client)).andExpect(status().isNotFound())
+                    .andExpect(content().contentType(MediaType.APPLICATION_JSON)).andExpect(jsonPath("$.error").value("not found"));
+        }
+    }
+
+    // --- the address of a short link ---
+
+    @Test
+    void shortLinksUseTheConfiguredAddressWhateverNameTheCallerUsed() throws Exception {
+        MvcResult created = mvc.perform(create("/api/shorten", linkTo("https://example.com/address"))
+                        .header("Host", "api.other-name.example").header("X-Forwarded-Host", "evil.example"))
+                .andExpect(status().isCreated()).andReturn();
+        String code = JsonPath.read(created.getResponse().getContentAsString(), "$.shortCode");
+        assertThat((String) JsonPath.read(created.getResponse().getContentAsString(), "$.shortUrl")).isEqualTo("https://sho.rt/" + code);
+        mvc.perform(get("/api/links/" + code).header("Host", "api.other-name.example"))
+                .andExpect(jsonPath("$.shortUrl").value("https://sho.rt/" + code));
     }
 
     // --- the life of a link ---

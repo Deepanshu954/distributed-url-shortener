@@ -6,6 +6,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+import java.util.Set;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
@@ -27,7 +29,7 @@ class SafeBrowsingClientTest {
         google.expect(requestTo("https://safebrowsing.googleapis.com/v4/threatMatches:find?key=k"))
                 .andExpect(jsonPath("$.threatInfo.threatEntries[0].url").value("https://bad.example/"))
                 .andRespond(withSuccess("{\"matches\":[{\"threatType\":\"MALWARE\"}]}", MediaType.APPLICATION_JSON));
-        UrlValidator validator = new UrlValidator("https://sho.rt", client("k"));
+        UrlValidator validator = new UrlValidator("https://sho.rt", Set.of(), client("k"));
         assertThatThrownBy(() -> validator.validateUrl("https://bad.example/"))
                 .isInstanceOf(ValidationException.class).hasMessageContaining("dangerous");
         google.verify();
