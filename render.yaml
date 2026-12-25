@@ -2,7 +2,7 @@
 # One click: https://render.com/deploy?repo=https://github.com/Deepanshu954/distributed-url-shortener
 # (or Render dashboard → New → Blueprint → pick this repo). No credit card needed.
 #
-# Free-tier layout: the Spring Boot API with one links database and one analytics
+# Free-tier layout: one Spring Boot server with the web app inside, one links database and one analytics
 # database, async in-process analytics instead of Kafka, and a free Render
 # Key Value (Redis-compatible) instance for the redirect cache and the
 # distributed token-bucket rate limiter. The free Key Value instance is not persisted;
@@ -16,6 +16,9 @@
 #   ANALYTICS_DB_URL  jdbc:postgresql://HOST/analytics?sslmode=require&channelBinding=require
 #   ANALYTICS_DB_USER, ANALYTICS_DB_PASSWORD
 # Use Neon's direct host, not the "-pooler" one: the migrations need a session of their own.
+#
+# Address: short links use the onrender.com address of the service. For your own domain, add it
+# under Settings -> Custom Domains, point its DNS there, and set APP_BASE_URL=https://your.domain
 services:
   - type: keyvalue
     name: tinyscale-cache
@@ -31,14 +34,18 @@ services:
     runtime: docker
     plan: free
     region: singapore
-    dockerfilePath: ./backend/Dockerfile
-    dockerContext: ./backend
+    # The last stage: the server with the web app inside, so one address has everything.
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
     healthCheckPath: /actuator/health/liveness
     autoDeploy: true
-    # Redeploy only for backend changes: a deploy takes minutes and restarts the instance.
+    # Redeploy only when the image changes: a deploy takes minutes and restarts the instance.
     buildFilter:
       paths:
         - backend/**
+        - frontend/**
+        - Dockerfile
+        - .dockerignore
     envVars:
       - key: JAVA_OPTS
         # Free instances: 512 MB RAM and a small CPU share. Smaller heap than the
@@ -47,9 +54,6 @@ services:
         value: -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k -Xmx300m -XX:MaxMetaspaceSize=150m
       - key: PORT
         value: "8080"
-      - key: APP_BASE_URL
-        # Must match the public URL Render assigns (shown on the service page).
-        value: https://tinyscale-api.onrender.com
       - key: NODE_ID
         # A free number from the Key Value instance: during a deploy the old and the new
         # instance run side by side and must not share one.

@@ -64,6 +64,14 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  one-server:
+    name: Image of the live demo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t one-server .
+      - run: scripts/one-server-test.sh one-server
+
   config:
     name: Docker, nginx and Prometheus configuration
     runs-on: ubuntu-latest

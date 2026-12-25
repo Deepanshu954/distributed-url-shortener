@@ -17,3 +17,4 @@ from the code in December 2026. Nothing refers to 003 and 009, so they are not h
 | [010](ADR-010-two-databases.md) | Analytics has its own database |
 | [011](ADR-011-input-rules.md) | What a destination and an alias may be |
 | [012](ADR-012-idempotent-creation.md) | The idempotency key is reserved before the link is written |
+| [013](ADR-013-one-address.md) | One address for the pages, the API and the short links |

@@ -1,0 +1,7 @@
+# Only what the Dockerfile copies: the two source folders, without what was built or installed in them.
+*
+!backend/pom.xml
+!backend/src
+!frontend
+frontend/node_modules
+frontend/dist
