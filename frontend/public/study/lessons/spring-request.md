@@ -43,7 +43,7 @@ Why this separation? You can test a service without a web server. And if you add
 ## A controller from my project
 
 ```java
-@PostMapping("/api/links")
+@PostMapping({"/api/shorten", "/api/links"})
 public ResponseEntity<UrlResponse> create(
         @RequestBody CreateUrlRequest request,
         @RequestHeader(value = "Idempotency-Key", required = false) String key) {
@@ -57,7 +57,7 @@ public ResponseEntity<UrlResponse> create(
 
 (This is slightly shortened.) Explain it line by line:
 
-- `@PostMapping`: this method answers a POST to `/api/links`.
+- `@PostMapping`: this method answers a POST to `/api/shorten`, and also to the older name `/api/links`.
 - `@RequestBody`: take the JSON of the body and make a `CreateUrlRequest` from it.
 - `@RequestHeader`: read this header. It isn’t required.
 - `ResponseEntity`: the body **and** the status code. A new link gives **201 Created**. A repeated request with the same key gives **200 OK**.

@@ -59,15 +59,17 @@ REST isn’t a protocol. It’s a set of ideas for a clean API.
 3. **Stateless.** The server doesn’t remember the client between two requests. Each request brings everything that’s needed. So any server can answer it, and you can add more servers.
 4. **Data as JSON**, usually.
 
-This is your own API:
+This is the API of my project:
 
 | Request | What it does | Success |
 |---|---|---|
-| `POST /api/links` | Creates a link | 201 |
+| `POST /api/shorten` | Creates a link | 201 |
 | `GET /api/links/{code}` | Shows its details | 200 |
 | `PUT /api/links/{code}` | Changes it | 200 |
 | `DELETE /api/links/{code}` | Deletes it | 204 |
 | `GET /{code}` | Redirects | 302 |
+
+`shorten` is a verb, so it bends rule 1. It’s short and easy to remember, and the older name `POST /api/links` still works. If you can name such an exception and its reason, you’ve understood the rule.
 
 ## Who are you? Sessions and tokens
 
