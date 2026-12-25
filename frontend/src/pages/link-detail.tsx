@@ -94,7 +94,7 @@ export default function LinkDetail() {
           </Button>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-bold font-mono tracking-tight">{formatShortUrlDisplay(link.shortCode, link.shortUrl)}</h1>
+              <h1 className="text-xl sm:text-2xl font-bold font-mono tracking-tight break-all">{formatShortUrlDisplay(link.shortCode, link.shortUrl)}</h1>
               {link.customAlias && (
                 <span className="text-xs font-semibold px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-500 border border-indigo-500/20">
                   Custom Alias
