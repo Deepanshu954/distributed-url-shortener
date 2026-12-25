@@ -25,7 +25,7 @@ export function CreatedLinkCard({ link }: { link: LinkItem }) {
       <CardContent className="p-4 sm:p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-lg bg-background border border-border/80">
           <div className="flex items-center gap-3 overflow-hidden">
-            <div className="h-10 w-10 rounded-lg bg-indigo-500/10 text-indigo-500 flex items-center justify-center shrink-0">
+            <div className="hidden sm:flex h-10 w-10 rounded-lg bg-indigo-500/10 text-indigo-500 items-center justify-center shrink-0">
               <LinkIcon className="h-5 w-5" />
             </div>
             <div className="overflow-hidden">
@@ -33,9 +33,9 @@ export function CreatedLinkCard({ link }: { link: LinkItem }) {
                 href={url}
                 target="_blank"
                 rel="noreferrer"
-                className="font-bold text-lg text-primary hover:underline flex items-center gap-1.5 truncate"
+                className="font-bold text-lg text-primary hover:underline flex items-center gap-1.5"
               >
-                <span className="truncate">{formatShortUrlDisplay(link.shortCode, link.shortUrl)}</span>
+                <span className="break-all">{formatShortUrlDisplay(link.shortCode, link.shortUrl)}</span>
                 <ExternalLink className="h-4 w-4 shrink-0 opacity-70" />
               </a>
               <p className="text-xs text-muted-foreground truncate" title={link.longUrl}>

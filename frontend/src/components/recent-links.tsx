@@ -30,9 +30,9 @@ export function RecentLinks({ links }: { links: LinkItem[] }) {
                   href={url}
                   target="_blank"
                   rel="noreferrer"
-                  className="font-semibold text-primary text-sm hover:underline flex items-center gap-1.5 truncate"
+                  className="font-semibold text-primary text-sm hover:underline flex items-center gap-1.5"
                 >
-                  <span className="truncate">{formatShortUrlDisplay(link.shortCode, link.shortUrl)}</span>
+                  <span className="break-all">{formatShortUrlDisplay(link.shortCode, link.shortUrl)}</span>
                   <ExternalLink className="h-3 w-3 shrink-0 opacity-70" />
                 </a>
                 <span className="text-xs text-muted-foreground truncate mt-0.5" title={link.longUrl}>
@@ -44,10 +44,11 @@ export function RecentLinks({ links }: { links: LinkItem[] }) {
                   variant={isCopied ? 'default' : 'outline'}
                   size="sm"
                   onClick={() => copy(url)}
+                  aria-label={`Copy ${link.shortCode}`}
                   className="h-8 px-2.5 text-xs gap-1"
                 >
                   {isCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                  {isCopied ? 'Copied' : 'Copy'}
+                  <span className="hidden sm:inline">{isCopied ? 'Copied' : 'Copy'}</span>
                 </Button>
                 <Button variant="ghost" size="sm" asChild className="h-8 px-2.5 text-xs">
                   <Link to={`/links/${link.shortCode}`} aria-label={`Statistics of ${link.shortCode}`}>

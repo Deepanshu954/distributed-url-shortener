@@ -129,6 +129,7 @@ export function ShortenForm({ onCreated }: { onCreated: (link: LinkItem) => void
                     Custom alias (optional)
                 </label>
                 <Input
+                  id="custom-alias"
                   type="text"
                   placeholder="e.g. my-project-v2"
                   className="h-10 text-sm bg-background/50"
@@ -144,6 +145,7 @@ export function ShortenForm({ onCreated }: { onCreated: (link: LinkItem) => void
                     Expires
                 </label>
                 <select
+                  id="expiry"
                   className="w-full h-10 rounded-md border border-input bg-background/50 px-3 py-1 text-sm shadow-xs focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring"
                   {...register('ttl')}
                 >
