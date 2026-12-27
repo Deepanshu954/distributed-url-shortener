@@ -1,0 +1,11 @@
+<!-- For the Docker build: Google's mirror of Maven Central. Central answers 429 (too many requests) to build
+     machines that many projects share, such as Render's. -->
+<settings>
+  <mirrors>
+    <mirror>
+      <id>google-maven-central</id>
+      <mirrorOf>central</mirrorOf>
+      <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+    </mirror>
+  </mirrors>
+</settings>
