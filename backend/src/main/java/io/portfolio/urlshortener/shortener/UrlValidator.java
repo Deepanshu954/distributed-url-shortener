@@ -32,7 +32,7 @@ public class UrlValidator {
     static final Set<String> RESERVED_ALIASES = Set.of(
             // Paths of the API, the server and the web app: a short link there would not work.
             "api", "auth", "actuator", "swagger-ui", "swagger", "metrics", "health", "admin", "v3",
-            "error", "assets", "dashboard", "links", "learn", "shorten",
+            "error", "assets", "dashboard", "links", "learn", "shorten", "study",
             // Short links share the site's address, so a stranger's link must not pass for one of its pages.
             "about", "account", "blog", "contact", "home", "login", "portfolio", "projects", "resume",
             "signin", "signup", "support");

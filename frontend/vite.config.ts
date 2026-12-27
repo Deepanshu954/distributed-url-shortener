@@ -68,7 +68,7 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           bypass: (req) => {
             // The app itself: "/" and what Vite serves in development.
-            if (['/', '/src', '/node_modules', '/learn'].includes(req.url ?? '')) return req.url;
+            if (['/', '/src', '/node_modules', '/learn', '/study'].includes(req.url ?? '')) return req.url;
           }
         }
       }

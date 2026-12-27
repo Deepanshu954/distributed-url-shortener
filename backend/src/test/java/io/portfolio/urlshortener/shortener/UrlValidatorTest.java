@@ -152,7 +152,7 @@ class UrlValidatorTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"actuator", "swagger-ui", "swagger", "metrics", "health", "admin", "ADMIN", "Health",
-            "error", "links", "dashboard", "assets", "learn"})
+            "error", "links", "dashboard", "assets", "learn", "study"})
     void rejectsBlocklistedAliases(String alias) {
         assertThatThrownBy(() -> validator.validateAlias(alias))
                 .isInstanceOf(ValidationException.class)

@@ -16,6 +16,7 @@ const restrictedAliases = [
   'dashboard',
   'links',
   'learn',
+  'study',
 ];
 
 export const normalizeUrl = (url: string) => {

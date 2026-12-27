@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Java, SQL and computer science for interviews</title>
+<meta name="description" content="42 free lessons for software interviews: OOP, SQL, core Java, Spring Boot, small programs, databases, operating systems, networks, cloud, testing and AI. Each one teaches the topic first, then asks questions with full answers.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<meta name="theme-color" content="#17191d">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&family=Red+Hat+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="site.css"></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="#7d8594"/></marker></defs></svg>
+<header class="bar"><div class="in"><a class="brand" href="#learn">Interview lessons</a>
+<nav class="tabs" aria-label="Pages"><a href="#learn">Learn</a><a href="#practise">Practise</a><a href="#revise">Revise</a></nav></div></header>
+<main>
+<section class="view" id="v-learn"><div class="in"><h1>Learn it, then answer it</h1><p class="lead" id="learned"></p>
+<div class="find"><input type="search" id="find" placeholder="Search a topic or a question" aria-label="Search a topic or a question" autocomplete="off"><div class="found" id="found" hidden></div></div>
+<div id="chapters"></div><p class="soft" style="margin-top:44px">The boxes called “In my project” use <a href="https://github.com/Deepanshu954/distributed-url-shortener">TinyScale</a>, an open-source URL shortener, as the example. Its own guide is <a href="../learn/">here</a>. Your progress is saved only in this browser.</p></div></section>
+
+<section class="view" id="v-revise" hidden><div class="in"><h1>The short version</h1><p class="lead">The definition and the recap of every lesson. Cover it, say it, then look. Read the lesson again if you get stuck.</p>
+<nav class="chips" id="revnav" aria-label="Chapters"></nav><div id="rev"></div></div></section>
+
+<section class="view" id="v-lesson" hidden><div class="in book"><nav class="menu" id="menu" aria-label="Lessons"></nav><article class="doc" id="doc"></article><aside class="rail" id="rail" aria-label="On this page"></aside></div></section>
+
+<section class="view" id="v-practise" hidden><div class="in"><h1>Say it aloud, then check</h1><p class="lead">Pick a chapter, say your answer, then compare. Shaky answers come back first. Ten a day is enough.</p>
+<div class="chips" id="chips" role="group" aria-label="Topic"></div>
+<div class="drill"><p class="soft" id="pw"></p><h2 id="pq"></h2><div class="code" id="pc"></div>
+<div class="clock" id="pk"><b id="pt">0:45</b><i><em id="pb"></em></i></div>
+<div class="row"><button class="btn go" id="pgo">Start the timer</button><button class="btn" id="pshow">Show the answer</button><button class="btn" id="pskip">Skip</button></div>
+<div id="pans" hidden></div><div class="row" id="prate" hidden><button class="btn go" data-v="2">I can say it</button><button class="btn" data-v="1">Shaky</button></div></div>
+<p class="soft" id="pn" style="margin-top:16px" aria-live="polite"></p></div></section>
+</main>
+<noscript>These lessons need JavaScript.</noscript>
+<script src="map.js"></script>
+<script src="data.js"></script>
+<script src="site.js"></script>
+</body></html>
