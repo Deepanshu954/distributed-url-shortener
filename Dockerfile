@@ -4,9 +4,11 @@
 
 FROM maven:3.9-eclipse-temurin-21 AS server-build
 WORKDIR /workspace
-COPY backend/pom.xml .
+COPY backend/pom.xml backend/maven-mirror.xml ./
+# A step of its own: it is only repeated when the dependencies change.
+RUN mvn -q -B -s maven-mirror.xml dependency:go-offline
 COPY backend/src ./src
-RUN mvn -q package -DskipTests
+RUN mvn -q -B -s maven-mirror.xml package -DskipTests
 
 FROM eclipse-temurin:21-jre-alpine AS api
 WORKDIR /app
