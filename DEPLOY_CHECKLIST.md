@@ -3,21 +3,31 @@
 ## ✅ Live now (free)
 | What | Where |
 |---|---|
-| Website (GitHub Pages) | https://deepanshu954.me (the old github.io URL redirects here) |
-| API (Render free, Singapore) | https://tinyscale-api.onrender.com |
+| Web app, API and short links (Render free, Singapore) | https://tinyscale-api.onrender.com |
+| Domain, used by all short links | https://deepanshu954.me (GitHub Pages copy until the DNS step below) |
 | API docs | https://tinyscale-api.onrender.com/swagger-ui/index.html |
 | Health | https://tinyscale-api.onrender.com/actuator/health |
 | Cache + rate limiter | Render free Key Value `tinyscale-cache` (private network) |
 
 - **Keep-alive:** a GitHub Action pings the API every minute (each run lasts ~6 hours and starts the next one), so it doesn't sleep. If it ever does, the website shows "waking up" and retries instead of failing.
 - **SEO:** title, description, canonical, Open Graph/Twitter preview image, JSON-LD, `robots.txt`, `sitemap.xml` and a web manifest, all for `https://deepanshu954.me/`.
-- **Free-tier limits:** one instance; links are stored in memory and reset on restart/redeploy; the free Key Value instance isn't persisted (it only holds cache and rate-limit state). 24/7 uptime uses ~744 of Render's 750 free hours a month, so keep only one always-on free service.
+- **Free-tier limits:** one instance; links are kept in two free Neon PostgreSQL databases; the free Key Value instance isn't persisted (it only holds cache and rate-limit state). 24/7 uptime uses ~744 of Render's 750 free hours a month, so keep only one always-on free service.
+
+## ☐ Move the domain to the server
+Until then `POST https://deepanshu954.me/api/shorten` answers 405, because GitHub Pages only serves files.
+
+1. Render → `tinyscale-api` → Settings → Custom Domains → add `deepanshu954.me`.
+2. At the domain's DNS provider: delete the four `A` records `185.199.*` and any `AAAA` records for `@`; add one `A` record `@` → `216.24.57.1` (or the value Render shows); point `www` with a `CNAME` to `tinyscale-api.onrender.com`.
+3. Render → Verify. The certificate follows in a few minutes.
+4. Check: `curl -X POST https://deepanshu954.me/api/shorten -H 'Content-Type: application/json' -d '{"longUrl":"https://github.com"}'`
+
+To go back, restore the four `A` records `185.199.108.153` to `185.199.111.153`.
 
 ## Optional for you
 - ☐ **Repo "About" link:** on the repo page, ⚙️ next to About → Website: `https://deepanshu954.me`.
 - ☐ **Enforce HTTPS:** Settings → Pages → tick *Enforce HTTPS* once GitHub offers it (and `www.` gets its certificate).
 - ☐ **Google Search Console:** add `https://deepanshu954.me`, then submit `https://deepanshu954.me/sitemap.xml`.
-- ☐ **Persistent links (free):** create a free [Neon](https://neon.tech) Postgres database, then on the Render service set `DATABASE_URL` (`jdbc:postgresql://<host>/<db>?sslmode=require`), `DATABASE_USER`, `DATABASE_PASSWORD`, and the same three as `ANALYTICS_DB_URL` / `ANALYTICS_DB_USER` / `ANALYTICS_DB_PASSWORD` (Flyway creates the tables on startup). Links then survive restarts.
+- ☐ **Check for harmful links:** strangers can create links under the domain. Set `SAFE_BROWSING_API_KEY` (free Google key) on the Render service.
 - ☐ **If GitHub pauses the keep-alive** (after 60 days without repo activity): Actions → *Keep Render API Awake* → *Enable workflow*.
 
 ---
