@@ -94,8 +94,8 @@ Runs the complete stack — nginx load balancer, 2 app nodes, 2 sharded Postgres
 
 | Part | Where | How |
 | :--- | :--- | :--- |
-| **Website** | https://deepanshu954.me | GitHub Pages, built and deployed by [`deploy.yml`](.github/workflows/deploy.yml) on every push to `master` |
-| **API** | https://tinyscale-api.onrender.com ([Swagger](https://tinyscale-api.onrender.com/swagger-ui/index.html)) | Render free web service (Docker, 512 MB), defined in [`render.yaml`](render.yaml) |
+| **Web app, API and short links** | https://tinyscale-api.onrender.com ([Swagger](https://tinyscale-api.onrender.com/swagger-ui/index.html)) | One free Render web service (Docker, 512 MB) with the web app inside, defined in [`render.yaml`](render.yaml) ([ADR-013](docs/adr/ADR-013-one-address.md)) |
+| **Domain** | https://deepanshu954.me | Short links carry it. While its DNS points at GitHub Pages, that copy of the web app ([`deploy.yml`](.github/workflows/deploy.yml)) forwards short links to the server; `POST /api/shorten` needs the DNS to point at Render |
 | **Cache + rate limiter** | Render free Key Value (Redis-compatible) | Same Blueprint; private network only |
 | **Databases** | [Neon](https://neon.com) free PostgreSQL 16 (links + analytics) | Same region as the API; links survive restarts. Sleeps when unused, so the app closes idle connections (`DB_RELEASE_WHEN_IDLE`) |
 | **Analytics pipeline** | In-process async thread pool | Kafka is off on the free plan; same consumer code path |
