@@ -1,25 +1,26 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>TinyScale, explained: an interview guide to a distributed URL shortener</title>
-    <meta name="description" content="Learn and defend TinyScale, a distributed URL shortener: build it from first principles, play request scenarios on a live architecture diagram, try the algorithms, and practise 15 interview questions." />
+    <title>Inside TinyScale</title>
+    <meta name="description" content="Follow a short link through a distributed URL shortener, with the real code beside every step." />
     <meta name="robots" content="noindex, nofollow" />
     <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
-    <meta name="theme-color" content="#0F1115" />
+    <meta name="theme-color" content="#13111f" />
     <script>
       try {
-        document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('tinyscale-theme-v1')) || 'dark';
-      } catch (e) {
-        document.documentElement.dataset.theme = 'dark';
-      }
+        // Night unless the reader chose the day. Set before the first paint.
+        document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('tinyscale-learn:theme')) || 'dark';
+      } catch (e) {}
     </script>
-    <script type="module" crossorigin src="./assets/index-BuRi2BbE.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-R3NMAaag.css">
+    <script type="module" crossorigin src="./assets/index-CKMDqTrO.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/react-C3c38EsY.js">
+    <link rel="modulepreload" crossorigin href="./assets/copied-CayXnqo3.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-C7ibjE6L.css">
   </head>
   <body>
     <div id="root"></div>
-    <noscript>This guide needs JavaScript for its diagrams and demos.</noscript>
+    <noscript>This guide needs JavaScript for its drawings and machines.</noscript>
   </body>
 </html>
